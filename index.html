@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>GOORN 3D dům</title>
+<meta name="claude:search" content="Interaktivní 3D model staršího podsklepeného domu v řezu. Návštěvník domem otáčí a přibližuje ho, posuvníkem nebo přehráváním ve smyčce sleduje od 0 do 12 měsíců vysychání zdiva z 15 % na 4 % a zobrazí si dosah přístroje 14 m. Umí také průlet do pórů cihly s vodou a krystalky soli. Bílé pozadí s přepínačem na tmavé, teple osvětlené pokoje, ilustrace principu podle výrobce.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--orange:#ee8a3c}
+body{color-scheme:light;--ground:#fff;--sky:#fff;--panel:#fff;--ink:#17261d;--soft:#4d5f54;--line:#bccabf;--water:#4aa3dc;--dry:#dcb674;--on:#1f5a41;--onink:#fff;--scrim:linear-gradient(#fffffff2 0,#ffffffc9 50%,#fff0)}
+body[data-mode=dark]{color-scheme:dark;--ground:#1d2b24;--sky:radial-gradient(ellipse at 50% 38%,#6d8272 0,#3d5145 46%,#1d2b24 100%);--panel:#16211b;--ink:#f1efe6;--soft:#b9c4b8;--line:#3a4c41;--water:#7cc0ea;--dry:#e9d9b6;--on:#f1efe6;--onink:#16211b;--scrim:linear-gradient(#16211bf2 0,#16211bcc 48%,#16211b00)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.45 Jost,"Century Gothic",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="light">
+<style>
+#app{height:100%;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0;background:var(--sky);overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+header{position:absolute;z-index:3;inset:0 0 auto;padding:14px 16px 30px max(16px,2.4vw);pointer-events:none;background:var(--scrim)}
+#mode{position:absolute;z-index:5;right:max(14px,2.2vw);top:12px;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:grid;place-items:center}
+#mode svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+body[data-mode=light] #mode .sun,body[data-mode=dark] #mode .moon{display:none}
+#snap{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:0}
+h1{margin:0;font-weight:500;font-size:clamp(24px,3.6vw,42px);line-height:1.05}
+header p{margin:5px 0 0;font-size:15px}
+.tag{position:absolute;z-index:2;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;background:#16211be8;color:#f1efe6;font-size:14px;line-height:1.25;padding:5px 10px;border-radius:6px;white-space:nowrap;opacity:0;transition:opacity .3s}
+.tag.on{opacity:1}
+.tag.foto{display:flex;align-items:center;gap:9px;padding:5px 12px 5px 5px;font-weight:500}
+.tag.foto::before{content:"";width:44px;height:44px;border-radius:4px;border:3px solid #7df08f;background:var(--face) center/cover}
+.tag::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:16px;background:#16211b}
+body[data-mode=dark] .tag::after{background:#f1efe6}
+#done{position:absolute;z-index:3;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);margin:0;padding:10px 16px;border-radius:8px;background:#86e58f;color:#10231a;font-weight:500;font-size:16px;line-height:1.3;text-align:center;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .5s}
+#done.on{opacity:1;visibility:visible}
+#load{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;font-size:17px}
+</style>
+<div id="app">
+<div id="stage">
+<header><h1>Jak vysychá starý dům</h1><p>Ilustrace principu podle výrobce</p></header>
+<button id="mode" aria-label="Přepnout světlý a tmavý režim" title="Světlý / tmavý režim"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
+<canvas id="snap" aria-hidden="true"></canvas>
+<p id="done" role="status">Přístroj podle výrobce pracuje dál a brání návratu vlhkosti.</p>
+<div id="load">Stavím dům…</div>
+<div class="tag" id="tDev"></div><div class="tag" id="tWall"></div><div class="tag" id="tReach"></div>
+</div>
+<style>
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:12px max(16px,2.4vw) calc(12px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 28px;align-items:center}
+#read{display:flex;align-items:baseline;gap:9px;min-width:236px}
+#pct{font-size:46px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
+#read span{color:var(--soft);font-size:15px;line-height:1.2}
+#time{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+#play{width:48px;height:48px;border-radius:50%;border:0;background:var(--orange);color:#1b150e;display:grid;place-items:center}
+#play svg{width:22px;height:22px;fill:currentColor}
+#month{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}
+#month::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--water),var(--dry))}
+#month::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--water),var(--dry))}
+#month::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;background:#fff;border:5px solid var(--orange)}
+#month::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:5px solid var(--orange)}
+#loop{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--soft);display:grid;place-items:center}
+#loop svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#loop[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--onink)}
+#when{grid-column:2;display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-top:-8px}
+#when b{font-weight:500;color:var(--ink)}
+#views{display:flex;gap:6px;flex-wrap:wrap}
+#views button,#cut,#how{min-height:44px;border-radius:8px;border:1px solid var(--line);background:none;padding:0 14px;font-size:15px}
+#views button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+#cut[aria-pressed=true]{border-color:var(--orange)}
+#foot{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px 20px;align-items:center}
+#foot p{margin:0;font-size:14px;color:var(--soft);max-width:92ch}
+#foot>div{display:flex;gap:6px;flex:none}
+#panel{position:relative}
+@media(max-width:860px){
+#panel{grid-template-columns:auto minmax(0,1fr);gap:6px 16px}
+#read{min-width:124px;display:block}#pct{font-size:36px}#read span{display:block;font-size:13px}
+#views{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+#views button{padding:0 2px;font-size:14px}
+#foot p{font-size:13px;line-height:1.35;min-height:72px;display:flex;align-items:center}#when{white-space:nowrap}#when span:first-child{display:none}#cut,#how{padding:0 11px;font-size:14px}
+}
+@media(max-width:520px){#panel{grid-template-columns:minmax(0,1fr);padding-top:8px;gap:4px}#read{display:flex;align-items:baseline;gap:8px}#pct{font-size:30px}#read span{font-size:14px}#views{margin-top:4px}#foot{flex-direction:column;align-items:stretch}#foot p{min-height:54px}#foot>div button{flex:1}}
+</style>
+<div id="panel">
+<div id="read"><div id="pct">15 %</div><span>vlhkost zdiva</span></div>
+<div id="time"><button id="play" aria-label="Spustit vysychání"></button>
+<input id="month" type="range" min="0" max="12" step="0.01" value="0" aria-label="Měsíc od instalace">
+<button id="loop" aria-pressed="false" aria-label="Přehrávat ve smyčce" title="Přehrávat ve smyčce"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+<div id="when"><span>Instalace</span><b id="mon">Před zapnutím</b><span>12 měsíců</span></div></div>
+<div id="views"><button data-v="dum">Dům</button><button data-v="pristroj">Přístroj</button><button data-v="zed">Zeď</button><button data-v="pory">Póry</button><button data-v="dosah">Dosah</button></div>
+<div id="foot"><p id="say"></p><div><button id="cut" aria-pressed="false">Celý dům</button>
+<button id="how" aria-haspopup="dialog">Jak to funguje</button></div></div>
+</div>
+</div>
+<style>
+#book{width:min(760px,100vw);max-width:100vw;max-height:min(92%,900px);height:auto;margin:auto auto 0;border:0;padding:0;border-radius:16px 16px 0 0;background:#fff;color:#17261d;overflow:auto;font-size:16px;line-height:1.5}
+#book::backdrop{background:#0d1a13b0}
+#book>div{padding:22px clamp(18px,4vw,36px) 36px}
+#close{position:sticky;top:12px;float:right;margin:12px 12px 0 0;width:44px;height:44px;border-radius:50%;border:1px solid #bccabf;background:#fff;font-size:24px;line-height:1;z-index:2}
+#book h2{margin:0 56px 14px 0;font-size:30px;line-height:1.1;font-weight:500}
+#book h3{margin:22px 0 4px;font-size:20px;font-weight:500;line-height:1.25}
+#book p{margin:0 0 8px;max-width:66ch}
+#book svg{display:block;width:100%;height:auto;margin:14px 0 4px}
+#book ol{list-style:none;margin:10px 0;padding:0}
+#book li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:14px;padding:10px 0;border-top:1px solid #d6dfd8}
+#book li b{font-size:24px;font-weight:500;line-height:1.1;color:#1f5a41}
+#book small{display:block;font-size:14px;color:#4d5f54;max-width:70ch}
+</style>
+<dialog id="book" aria-labelledby="bh"><button id="close" aria-label="Zavřít">×</button><div>
+<h2 id="bh">Jak to funguje</h2>
+<h3>Proč zeď vlhne</h3>
+<p>Cihla, kámen i malta jsou plné jemných pórů. Voda přilne k jejich stěnám a sama stoupá ze země, podobně jako když namočíte roh kostky cukru.</p>
+<h3>Co s vodou udělá elektrické napětí</h3>
+<p>Stěny pórů mívají slabý záporný náboj. Voda u nich proto obsahuje víc kladně nabitých částic. Napětí je posouvá k zápornému pólu a ony s sebou strhávají vodu. Tomuto jevu se říká elektroosmóza.</p>
+<svg viewBox="0 0 640 190" role="img" aria-label="Schéma póru: kladné částice u stěn se pohybují k zápornému pólu a strhávají vodu"><rect width="640" height="190" rx="8" fill="#b9603f"/><rect x="0" y="45" width="640" height="100" fill="#4aa3dc"/><g fill="#fff" font-size="22" font-weight="600" text-anchor="middle" font-family="Jost,sans-serif"><text x="40" y="36">−</text><text x="96" y="36">−</text><text x="152" y="36">−</text><text x="208" y="36">−</text><text x="264" y="36">−</text><text x="320" y="36">−</text><text x="376" y="36">−</text><text x="432" y="36">−</text><text x="488" y="36">−</text><text x="544" y="36">−</text><text x="600" y="36">−</text><text x="40" y="168">−</text><text x="96" y="168">−</text><text x="152" y="168">−</text><text x="208" y="168">−</text><text x="264" y="168">−</text><text x="320" y="168">−</text><text x="376" y="168">−</text><text x="432" y="168">−</text><text x="488" y="168">−</text><text x="544" y="168">−</text><text x="600" y="168">−</text></g><g fill="#ffd9a8" stroke="#c4600c" stroke-width="2"><circle cx="68" cy="58" r="8"/><path d="M64 58h8M68 54v8"/><circle cx="124" cy="58" r="8"/><path d="M120 58h8M124 54v8"/><circle cx="180" cy="58" r="8"/><path d="M176 58h8M180 54v8"/><circle cx="236" cy="58" r="8"/><path d="M232 58h8M236 54v8"/><circle cx="292" cy="58" r="8"/><path d="M288 58h8M292 54v8"/><circle cx="348" cy="58" r="8"/><path d="M344 58h8M348 54v8"/><circle cx="404" cy="58" r="8"/><path d="M400 58h8M404 54v8"/><circle cx="460" cy="58" r="8"/><path d="M456 58h8M460 54v8"/><circle cx="516" cy="58" r="8"/><path d="M512 58h8M516 54v8"/><circle cx="572" cy="58" r="8"/><path d="M568 58h8M572 54v8"/><circle cx="68" cy="132" r="8"/><path d="M64 132h8M68 128v8"/><circle cx="124" cy="132" r="8"/><path d="M120 132h8M124 128v8"/><circle cx="180" cy="132" r="8"/><path d="M176 132h8M180 128v8"/><circle cx="236" cy="132" r="8"/><path d="M232 132h8M236 128v8"/><circle cx="292" cy="132" r="8"/><path d="M288 132h8M292 128v8"/><circle cx="348" cy="132" r="8"/><path d="M344 132h8M348 128v8"/><circle cx="404" cy="132" r="8"/><path d="M400 132h8M404 128v8"/><circle cx="460" cy="132" r="8"/><path d="M456 132h8M460 128v8"/><circle cx="516" cy="132" r="8"/><path d="M512 132h8M516 128v8"/><circle cx="572" cy="132" r="8"/><path d="M568 132h8M572 128v8"/></g><g stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M190 95h250M418 80l22 15-22 15"/></g><g font-family="Jost,sans-serif" font-size="19" font-weight="500" fill="#fff"><text x="16" y="101">+ pól</text><text x="624" y="101" text-anchor="end">− pól</text><text x="315" y="83" text-anchor="middle">voda</text></g></svg>
+<h3>Jak pracuje GOORN</h3>
+<p>Přístroj nemá ve zdi žádné elektrody. Podle výrobce vysílá do vzdálenosti 14 m elektromagnetické pulzy, které mají obrátit pohyb vlhkosti dolů, zpět do podloží. Stačí mu běžná zásuvka, příkon má 3 W.</p>
+<p>Týká se jen vlhkosti vzlínající ze země. Neřeší zatékání, kondenzaci, tlakovou ani vysokou spodní vodu a tepelné mosty. Plíseň, solné mapy a poškozené omítky se odstraňují zvlášť.</p>
+<h3>Krátká historie metody</h3>
+<ol>
+<li><b>1807</b><span>Profesor F. F. Reuss v Moskvě popsal, že elektrické napětí protlačí vodu vrstvou jílu.</span></li>
+<li><b>1900</b><span>Kolem přelomu století se elektroosmózou vysouší rašelina, obilí a uhlí.</span></li>
+<li><b>1935</b><span>Paul Ernst vyvíjí elektroosmotické zařízení na vysoušení vlhkého zdiva.</span></li>
+<li><b>1961</b><span>Ernst a Traber poprvé používají zařízení bez kabelů ve zdi.</span></li>
+<li><b>1985</b><span>S firmou Gutzat vzniká propracovanější systém bez vodičů.</span></li>
+<li><b>1994</b><span>Přístroje bez elektrod se dostávají do České republiky.</span></li>
+</ol>
+<small>Údaje od roku 1900 pocházejí z firemních podkladů.</small>
+<h3>O modelu</h3>
+<p>Hodnoty 15 % a 4 % odpovídají podle GOORN nejčastějšímu posunu po 12 měsících. Průběh mezi nimi je ilustrační a každý dům vysychá jinak. Póry jsou ve skutečnosti mnohem tenčí než vlas a mnohem hustší. Zelené označení přístroje je jen zvýraznění.</p>
+</div></dialog>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const FACE='data:image/webp;base64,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';
+document.documentElement.style.setProperty('--face',`url(${FACE})`);
+const $=i=>document.getElementById(i), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const stage=$('stage'), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- Rozměry domu v metrech. y=0 je terén. ---------- */
+const X=5.5, Z=4.25, T=.45, CUT=2.7;           // poloviční půdorys, tloušťka zdi, rovina řezu
+const CF=-2.1, CC=.3, GF=.6, GC=3.4, AF=3.7;   // sklep podlaha/strop, přízemí podlaha/strop, půda
+const EAVE=4.1, RIDGE=8.35, PX=-1.2;           // okap, hřeben, příčka
+const DEV=V(.3,GF+1.8,.29), REACH=14, LAND=16.5;
+
+/* ---------- Renderer ---------- */
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+R.shadowMap.enabled=true; R.shadowMap.type=THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate=false;
+R.toneMapping=THREE.ACESFilmicToneMapping; R.toneMappingExposure=1.12; R.localClippingEnabled=true;
+stage.prepend(R.domElement);
+R.domElement.setAttribute('aria-label','Otočný 3D model domu v řezu'); R.domElement.setAttribute('role','img');
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(32,1,.1,200);
+const pm=new THREE.PMREMGenerator(R); scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture; scene.environmentIntensity=.38;
+scene.add(new THREE.HemisphereLight('#dfeaf2','#5a5140',.75));
+const sun=new THREE.DirectionalLight('#ffe3bd',3.1); sun.position.set(13,19,15); sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-18,right:18,top:16,bottom:-15,near:1,far:60});
+sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; scene.add(sun);
+
+/* ---------- Kreslené textury ---------- */
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647, rr=(a,b)=>a+rnd()*(b-a);
+const canvas=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const hsl=(h,s,l)=>`hsl(${h} ${s}% ${l}%)`;
+function speck(g,w,h,n,a){for(let i=0;i<n;i++){g.fillStyle=rnd()<.5?`rgba(0,0,0,${a*rnd()})`:`rgba(255,255,255,${a*rnd()})`;const s=rr(.6,2.6);g.fillRect(rnd()*w,rnd()*h,s,s)}}
+function blot(g,w,h,n,r,a){for(let i=0;i<n;i++){const x=rnd()*w,y=rnd()*h,q=rr(r*.4,r),c=rnd()<.5?'0,0,0':'255,255,255';
+  for(const dx of[-w,0,w])for(const dy of[-h,0,h]){if(x+dx+q<0||x+dx-q>w||y+dy+q<0||y+dy-q>h)continue;
+  const gr=g.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,q);gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(x+dx-q,y+dy-q,2*q,2*q)}}}
+function normalOf(c,k){const w=c.width,h=c.height,s=c.getContext('2d').getImageData(0,0,w,h).data,o=canvas(w,h),g=o.getContext('2d'),d=g.createImageData(w,h),D=d.data;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=(X,Y)=>s[(((Y+h)%h)*w+(X+w)%w)*4]/255,dx=(p(x-1,y)-p(x+1,y))*k,dy=(p(x,y+1)-p(x,y-1))*k,l=1/Math.hypot(dx,dy,1),i=(y*w+x)*4;
+  D[i]=(dx*l*.5+.5)*255;D[i+1]=(dy*l*.5+.5)*255;D[i+2]=(l*.5+.5)*255;D[i+3]=255}g.putImageData(d,0,0);return o}
+const aniso=Math.min(8,R.capabilities.getMaxAnisotropy());
+function tx(c,mx,my=mx,color=true){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/mx,1/my);t.anisotropy=aniso;if(color)t.colorSpace=THREE.SRGBColorSpace;return t}
+function pair(w,h,mx,my,k,draw){const c=canvas(w,h),b=canvas(w,h);draw(c.getContext('2d'),b.getContext('2d'),w,h);return{map:tx(c,mx,my),normalMap:tx(normalOf(b,k),mx,my,false)}}
+
+const brickT=pair(1024,1024,1.2,1.2,3,(g,b,w,h)=>{
+  g.fillStyle='#b9ab95';g.fillRect(0,0,w,h);speck(g,w,h,16000,.22);b.fillStyle='#555';b.fillRect(0,0,w,h);speck(b,w,h,9000,.2);
+  for(let r=0;r<16;r++){const head=r%2,n=head?8:4,bw=w/n,bh=h/16;for(let i=0;i<=n;i++){const wrap=i===n;if(wrap&&!head)continue;
+    const x=i*bw+(head?-bw/2:0),y=r*bh;seed=(r*31+(i%n)*7+11)*991;const c=hsl(rr(10,20),rr(42,56),rr(33,48));
+    for(const[q,f]of[[g,c],[b,hsl(0,0,rr(76,92))]]){q.fillStyle=f;q.beginPath();q.roundRect(x+5,y+5,bw-10,bh-10,5);q.fill()}
+    g.save();g.beginPath();g.rect(x+5,y+5,bw-10,bh-10);g.clip();for(let k=0;k<90;k++){g.fillStyle=rnd()<.6?`rgba(40,10,0,${.3*rnd()})`:`rgba(255,205,160,${.28*rnd()})`;g.beginPath();g.arc(x+rnd()*bw,y+rnd()*bh,rr(.8,5),0,7);g.fill()}g.restore()}}});
+const plasterT=(col,k=1.1)=>pair(512,512,1.9,1.9,k,(g,b,w,h)=>{g.fillStyle=col;g.fillRect(0,0,w,h);blot(g,w,h,40,120,.035);speck(g,w,h,7000,.07);b.fillStyle='#888';b.fillRect(0,0,w,h);blot(b,w,h,60,70,.12);speck(b,w,h,14000,.4)});
+const tileT=pair(1024,1024,1.44,1.44,3.4,(g,b,w,h)=>{g.fillStyle='#3a1710';g.fillRect(0,0,w,h);b.fillStyle='#000';b.fillRect(0,0,w,h);const n=8,m=8,bw=w/n,bh=h/m;
+  for(let r=m;r>=-1;r--)for(let i=-1;i<=n;i++){const x=i*bw+(r&1?bw/2:0),y=r*bh,L=bh*1.28;seed=(((r+m)%m)*37+((i+n)%n)*13+5)*773;const l=rr(28,40),hu=rr(9,17);
+    const p=q=>{q.beginPath();q.moveTo(x+2,y-6);q.lineTo(x+bw-2,y-6);q.lineTo(x+bw-2,y+L-bw*.42);q.quadraticCurveTo(x+bw-2,y+L,x+bw/2,y+L);q.quadraticCurveTo(x+2,y+L,x+2,y+L-bw*.42);q.closePath()};
+    let gr=g.createLinearGradient(0,y,0,y+L);gr.addColorStop(0,hsl(hu,52,l*.62));gr.addColorStop(.35,hsl(hu,56,l));gr.addColorStop(1,hsl(hu,58,l*1.12));g.fillStyle=gr;p(g);g.fill();g.strokeStyle='rgba(25,6,2,.75)';g.lineWidth=3;g.stroke();
+    gr=b.createLinearGradient(0,y,0,y+L);gr.addColorStop(0,'#444');gr.addColorStop(1,'#eee');b.fillStyle=gr;p(b);b.fill()}speck(g,w,h,9000,.16);blot(g,w,h,24,150,.09)});
+const woodT=(h0,s0,l0,planks,m)=>pair(512,512,m,m,2,(g,b,w,h)=>{b.fillStyle='#999';b.fillRect(0,0,w,h);const ph=h/planks;for(let i=0;i<planks;i++){const l=l0+rr(-4,4);g.fillStyle=hsl(h0+rr(-3,3),s0,l);g.fillRect(0,i*ph,w,ph);
+  for(let k=0;k<46;k++){const y=i*ph+rnd()*ph,a=rr(.5,3),f=Math.ceil(rr(0,3))*Math.PI*2/w,o=rnd()*7;g.strokeStyle=`rgba(${rnd()<.7?'40,20,5':'255,225,180'},${.17*rnd()})`;g.lineWidth=rr(.5,2);g.beginPath();for(let x=0;x<=w;x+=16)g.lineTo(x,Math.min((i+1)*ph-1,Math.max(i*ph+1,y+Math.sin(x*f+o)*a)));g.stroke()}
+  g.fillStyle='rgba(20,8,0,.6)';g.fillRect(0,i*ph,w,2);b.fillStyle='#222';b.fillRect(0,i*ph,w,3)}});
+const flat=(col,m,a=.12,r=60)=>pair(512,512,m,m,1.6,(g,b,w,h)=>{g.fillStyle=col;g.fillRect(0,0,w,h);blot(g,w,h,70,r,a);speck(g,w,h,15000,a*1.4);b.fillStyle='#888';b.fillRect(0,0,w,h);speck(b,w,h,16000,.7);blot(b,w,h,60,40,.3)});
+const stoneT=pair(512,512,1.6,1.6,3,(g,b,w,h)=>{g.fillStyle='#6f6a5f';g.fillRect(0,0,w,h);b.fillStyle='#333';b.fillRect(0,0,w,h);for(let r=0;r<5;r++){let bh=h/5;for(let i=0;i<4;i++){const bw=w/4,x=i*bw+(r%2)*bw/2;for(const ox of[0,-w]){seed=(r*17+i*5+3)*911;const l=rr(44,60);for(const[q,f]of[[g,hsl(rr(32,48),9,l)],[b,'#ddd']]){q.fillStyle=f;q.beginPath();q.roundRect(x+ox+4,r*bh+4,bw-8,bh-8,14);q.fill()}}}}blot(g,w,h,60,50,.12);speck(g,w,h,12000,.22);speck(b,w,h,9000,.4)});
+const tilesT=(a,c,m)=>pair(512,512,m,m,2,(g,b,w,h)=>{b.fillStyle='#fff';b.fillRect(0,0,w,h);for(let i=0;i<4;i++)for(let j=0;j<4;j++){g.fillStyle=(i+j)%2?a:c;g.fillRect(i*128,j*128,128,128);for(const[q,f]of[[g,'rgba(90,80,70,.6)'],[b,'#333']]){q.strokeStyle=f;q.lineWidth=4;q.strokeRect(i*128,j*128,128,128)}}blot(g,w,h,20,90,.06)});
+const rugT=(()=>{const c=canvas(512,320),g=c.getContext('2d');g.fillStyle='#7d2f22';g.fillRect(0,0,512,320);[['#d9b88a',14,5],['#23423a',26,12],['#d9b88a',44,3]].forEach(([k,o,l])=>{g.strokeStyle=k;g.lineWidth=l;g.strokeRect(o,o,512-2*o,320-2*o)});
+  for(let i=0;i<9;i++)for(let j=0;j<5;j++){g.save();g.translate(76+i*45,70+j*45);g.rotate(Math.PI/4);g.fillStyle=(i+j)%2?'#d9b88a':'#c2703a';g.fillRect(-9,-9,18,18);g.fillStyle='#23423a';g.fillRect(-4,-4,8,8);g.restore()}speck(g,512,320,14000,.16);return tx(c,1)})();
+
+/* ---------- Společný shader: vlhkost ve zdivu, pulzy, lampy v místnostech ---------- */
+const U={uWet:{value:1},uFront:{value:1.8},uPulse:{value:-9},uPulseA:{value:0},uReach:{value:0},uSalt:{value:0},uDev:{value:DEV}};
+const rooms=[[-X+T,GF,.2,PX-.15,GC],[PX+.15,GF,.2,X-T,GC],[-X+T,CF,.2,PX-.15,CC],[PX+.15,CF,.2,X-T,CC],[-X+T,AF,-3.6,X-T,9]];
+const lamps=[[-3.2,2.75,1.7,1.35],[2.2,2.75,1.7,1.35],[-3.2,.1,1.7,1.0],[2.4,.1,1.7,1.0],[.9,6.1,1.2,.95]];
+const f=n=>Number(n).toFixed(3);
+const GL=`
+varying vec3 vW;varying vec3 vN;
+uniform float uWet,uFront,uPulse,uPulseA,uReach,uSalt;uniform vec3 uDev;
+float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),q.x),q.y);}
+float fb(vec2 p){return vn(p)*.55+vn(p*2.3+7.)*.28+vn(p*5.1+3.)*.17;}
+vec4 room(vec3 p,vec3 n,out vec3 lamp,out float pw){lamp=vec3(0);pw=0.;vec3 q=p+n*.05;vec3 a=vec3(0),b=vec3(0);float ok=0.;
+${rooms.map((r,i)=>`if(q.x>${f(r[0])}&&q.x<${f(r[3])}&&q.y>${f(r[1])}&&q.y<${f(r[4])}&&q.z>${f(r[2])}&&q.z<3.8${i===4?`&&q.y<${f(RIDGE)}-abs(q.z)*${f((RIDGE-EAVE)/Z)}+.17`:''}){a=q-vec3(${f(r[0])},${f(r[1])},${f(r[2])});b=vec3(${f(r[3])},${f(r[4])},99.)-q;lamp=vec3(${lamps[i].slice(0,3).map(f)});pw=${f(lamps[i][3])};ok=1.;}`).join('\n')}
+vec3 d=min(a,b)+abs(n)*9.;vec3 s=mix(vec3(.5),vec3(1),smoothstep(vec3(0),vec3(.75),d));return vec4(ok,s.x*s.y*s.z,0,0);}
+`;
+const plainT=(()=>{const c=canvas(128),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,128,128);speck(g,128,128,500,.05);return tx(c,.5)})();
+const cutPlane=new THREE.Plane(V(0,0,-1),CUT);   // u celého domu se odsune dopředu
+function mat(o,kind='',front=false){const m=new THREE.MeshStandardMaterial({roughness:.86,map:plainT,...o});
+  if(front){m.clippingPlanes=[cutPlane];m.clipShadows=true}
+  const wet=/wall|cut|soil/.test(kind),leafy=/leafy|blade/.test(kind);if(leafy)m.envMapIntensity=.12;
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
+    s.vertexShader='varying vec3 vW;varying vec3 vN;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec4 wp=vec4(transformed,1.);vec3 wn=objectNormal;
+      #ifdef USE_INSTANCING
+      wp=instanceMatrix*wp;wn=mat3(instanceMatrix)*wn;
+      #endif
+      ${kind==='leafy'?'vNormal=normalize(normalMatrix*(normalize(instanceMatrix[3].xyz*vec3(1.,1.25,1.))+wn*.35));':''}
+      vW=(modelMatrix*wp).xyz;vN=normalize(mat3(modelMatrix)*wn);`);
+    s.fragmentShader=GL+s.fragmentShader
+    .replace('#include <map_fragment>',`#include <map_fragment>
+      float wetA=0.;
+      ${kind==='soil'?`{float k=fb(vec2(vW.x+vW.z,vW.y*2.)*.7),y=vW.y+(k-.5)*.5;vec3 c=mix(vec3(.17,.095,.05),vec3(.36,.22,.115),smoothstep(-.25,-.6,y));c=mix(c,vec3(.40,.30,.19),smoothstep(-1.5,-1.9,y));c=mix(c,vec3(.25,.23,.2),smoothstep(-2.9,-3.5,y));float st=smoothstep(.60,.66,fb(vW.xy*3.1+vW.z*3.1))*smoothstep(-.9,-1.6,y);diffuseColor.rgb*=c*(.68+.3*fb(vec2(vW.x+vW.z,vW.y*4.)*2.6));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.23)*(.6+.6*fb(vW.xy*9.)),st*.8);
+        wetA=smoothstep(-1.2,-3.6,y)*.75;diffuseColor.rgb*=mix(vec3(1),vec3(.42,.58,.72),wetA);}`:''}
+      ${/wall|cut/.test(kind)?`{float n=fb(vec2(vW.x+vW.z,vW.y*.55)*1.25),j=(n-.5)*1.25;
+        wetA=smoothstep(uFront+j+.10,uFront+j-.55,vW.y)*uWet;
+        float hi=1.85+j,salt=smoothstep(hi-.42,hi-.06,vW.y)*smoothstep(hi+.13,hi+.02,vW.y)*smoothstep(.32,.62,fb((vW.xy+vW.zz)*7.));
+        ${kind==='cut'?`diffuseColor.rgb*=mix(vec3(1.12),vec3(.30,.50,.74),wetA*.9);`
+        :`float mo=smoothstep(.5,.75,fb(vec2(vW.x+vW.z,vW.y)*3.4))*wetA;
+        diffuseColor.rgb*=mix(vec3(1),vec3(.45,.47,.43),wetA);diffuseColor.rgb*=mix(vec3(1),vec3(.52,.58,.48),mo*.8);
+        float tl=smoothstep(hi-.30,hi-.03,vW.y)*smoothstep(hi+.05,hi+.0,vW.y);
+        diffuseColor.rgb*=mix(vec3(1),vec3(.80,.70,.52),(tl*.75+.12*smoothstep(hi+.05,hi-.3,vW.y))*uSalt);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9),salt*uSalt*.6);`}}`:''}
+      ${/grass|blade/.test(kind)?`{float k=fb(vW.xz*.55),q=fb(vW.xz*3.);diffuseColor.rgb*=mix(vec3(.62,.72,.5),vec3(1.22,1.15,.8),k)*(.75+.5*q);
+        float e=length(vW-uDev);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,1.12,.82)+vec3(.01,.05,.03),uReach*step(e,${f(REACH)}));}`:''}`)
+    .replace('#include <normal_fragment_begin>',leafy?'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;':'#include <normal_fragment_begin>')
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      ${wet?'roughnessFactor=mix(roughnessFactor,.42,wetA*.75);':''}`)
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      {vec3 L;float pw;vec3 gn=normalize(vN)*(gl_FrontFacing?1.:-1.);vec4 rm=room(vW,gn,L,pw);if(rm.x>.5){
+        vec3 wn2=inverseTransformDirection(normal,viewMatrix),l=L-vW;float d=length(l),nl=max(dot(wn2,l/d),0.);
+        reflectedLight.indirectDiffuse*=rm.y*.62;reflectedLight.indirectSpecular*=rm.y*.8;reflectedLight.directDiffuse*=mix(.75,1.,rm.y);
+        reflectedLight.directDiffuse+=material.diffuseColor*vec3(1.,.74,.46)*pw*rm.y*(nl*1.15/(.35+.30*d*d)+.17);}
+       float e=length(vW-uDev),w=.10+uPulse*.02,b=exp(-pow((e-uPulse)/w,2.));
+       totalEmissiveRadiance+=vec3(.55,1.,.72)*b*uPulseA*${wet||/grass|blade/.test(kind)?'.85':'.12'};}`)};
+  m.customProgramCacheKey=()=>kind+(front?'f':'');return m}
+
+const defs={
+  facade:[{...plasterT('#e3cf9f',1.5),roughness:.93},'wall'],plaster:[{...plasterT('#efe7d6'),roughness:.92},'wall'],kitchen:[{...plasterT('#dfe5cf'),roughness:.92},'wall'],
+  cellar:[{...plasterT('#cfc4ae',2.4),roughness:.95},'wall'],plinth:[{...stoneT,roughness:.92},'wall'],cut:[{...brickT,roughness:.9},'cut'],brick:[{...brickT,roughness:.9},''],
+  slab:[{...flat('#9b948a',1.4),roughness:.95},''],floorC:[{...flat('#7d6f60',1.8),roughness:.96},'wall'],oak:[{...woodT(28,42,42,6,1.1),roughness:.5},''],tilesK:[{...tilesT('#e6dcc6','#8d4b35',1.2),roughness:.35},''],
+  beam:[{...woodT(27,40,29,2,.9),roughness:.8},''],pine:[{...woodT(33,46,54,4,.8),roughness:.7},''],walnut:[{...woodT(20,42,24,3,.8),roughness:.45},''],
+  roof:[{...tileT,roughness:.78},''],white:[{color:'#efece3',roughness:.5},''],band:[{color:'#f3ead4',roughness:.9},''],green:[{color:'#2f5c47',roughness:.45},''],
+  sofa:[{...flat('#35604c',.5,.05,20),roughness:.98},''],pillow:[{...flat('#d07a35',.4,.05,20),roughness:.98},''],linen:[{color:'#e9dcc2',roughness:.95},''],
+  dark:[{color:'#23211f',roughness:.4,metalness:.4},''],steel:[{color:'#b9bdbb',roughness:.28,metalness:.9},''],copper:[{color:'#c77b4a',roughness:.3,metalness:.95},''],
+  red:[{color:'#a8432c',roughness:.6},''],ochre:[{color:'#d39a3f',roughness:.7},''],blue:[{color:'#3f6d86',roughness:.7},''],coal:[{color:'#191817',roughness:.5},''],potato:[{color:'#a97f4b',roughness:.95},''],
+  jar:[{color:'#b85a2b',roughness:.12},''],leaf:[{color:'#4b7a3a',roughness:.85},''],clay:[{color:'#b0603c',roughness:.85},''],path:[{...stoneT,roughness:.95},''],
+  soil:[{...flat('#ffffff',2,.07,24),roughness:1},'soil'],grass:[{color:'#4c6a2f',roughness:1},'grass'],shell:[{color:'#e4eae5',roughness:.38},''],
+  tyrk:[{color:'#2fa99c',roughness:.45},''],mint:[{color:'#8fe3cd',roughness:.95},''],glow:[{color:'#fff',emissive:'#ffcf8a',emissiveIntensity:2.6},''],rug:[{map:rugT,roughness:1},'']};
+const back={},front={};
+const M=(n,fr)=>(fr?front:back)[n]??=n==='glass'?Object.assign(new THREE.MeshPhysicalMaterial({color:'#1a2a2c',roughness:.06,transparent:true,opacity:.42,envMapIntensity:3}),fr?{clippingPlanes:[cutPlane]}:{}):mat(...defs[n],fr);
+
+/* ---------- Skládání geometrie po materiálech ---------- */
+class Batch{constructor(fr){this.b={};this.fr=fr;this.g=new THREE.Group()}
+  a(m){return this.b[m]??={p:[],n:[],u:[]}}
+  quad(m,q,uv){if(!m)return;const s=this.a(m),n=q[1].clone().sub(q[0]).cross(q[3].clone().sub(q[0])).normalize(),A=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)];
+    uv??=q.map(v=>A[1]>A[0]&&A[1]>A[2]?[v.x,v.z]:A[0]>A[2]?[v.z,v.y]:[v.x,v.y]);for(const i of[0,1,2,0,2,3]){s.p.push(...q[i]);s.n.push(...n);s.u.push(...uv[i])}}
+  box(m,x0,x1,y0,y1,z0,z1){const o=typeof m==='string'?{d:m}:m,k=s=>s in o?o[s]:o.d,v=(x,y,z)=>V(x?x1:x0,y?y1:y0,z?z1:z0);
+    this.quad(k('px'),[v(1,0,1),v(1,0,0),v(1,1,0),v(1,1,1)]);this.quad(k('nx'),[v(0,0,0),v(0,0,1),v(0,1,1),v(0,1,0)]);
+    this.quad(k('py'),[v(0,1,1),v(1,1,1),v(1,1,0),v(0,1,0)]);this.quad(k('ny'),[v(0,0,0),v(1,0,0),v(1,0,1),v(0,0,1)]);
+    this.quad(k('pz'),[v(0,0,1),v(1,0,1),v(1,1,1),v(0,1,1)]);this.quad(k('nz'),[v(1,0,0),v(0,0,0),v(0,1,0),v(1,1,0)])}
+  /* zeď s otvory: dir 'x' nebo 'z' udává směr délky */
+  wall(m,dir,x0,x1,y0,y1,z0,z1,ops=[]){const X0=dir==='x',s0=X0?x0:z0,s1=X0?x1:z1,pf=X0?['px','nx']:['pz','nz'],put=(a,b,c,d,e)=>b-a>1e-4&&d-c>1e-4&&this.box({...m,...e},X0?a:x0,X0?b:x1,c,d,X0?z0:a,X0?z1:b);
+    ops=ops.filter(o=>o[0]>=s0-1e-6&&o[1]<=s1+1e-6).sort((a,b)=>a[0]-b[0]);let s=s0;const rv=m.rev;
+    ops.forEach(o=>{put(s,o[0],y0,y1,{[pf[0]]:rv,...(s>s0?{[pf[1]]:rv}:{})});put(o[0],o[1],y0,o[2],{py:rv,[pf[0]]:null,[pf[1]]:null});put(o[0],o[1],o[3],y1,{ny:rv,[pf[0]]:null,[pf[1]]:null});s=o[1]});
+    put(s,s1,y0,y1,s>s0?{[pf[1]]:rv}:{})}
+  geo(m,g,x=0,y=0,z=0,ry=0,rx=0,rz=0,sc=1){const s=this.a(m),q=(g.index?g.toNonIndexed():g.clone()).applyMatrix4(new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),typeof sc==='number'?V(sc,sc,sc):sc));
+    for(const v of q.attributes.position.array)s.p.push(v);for(const v of q.attributes.normal.array)s.n.push(v);if(q.attributes.uv)for(const v of q.attributes.uv.array)s.u.push(v);else for(let i=0;i<q.attributes.position.count*2;i++)s.u.push(0)}
+  rb(m,x,y,z,w,h,d,r=.05,ry=0,rx=0,rz=0){this.geo(m,new RoundedBoxGeometry(w,h,d,3,Math.min(r,w/2.01,h/2.01,d/2.01)),x,y,z,ry,rx,rz)}
+  cyl(m,x,y,z,r,h,r2=r,seg=24){this.geo(m,new THREE.CylinderGeometry(r2,r,h,seg),x,y,z)}
+  beam(m,p,q,w,h){const d=q.clone().sub(p),L=d.length();const g=new THREE.BoxGeometry(L,h,w),u=g.attributes.uv,ps=g.attributes.position;for(let i=0;i<u.count;i++)u.setXY(i,ps.getX(i),ps.getY(i)+ps.getZ(i));
+    const c=p.clone().add(q).multiplyScalar(.5),e=new THREE.Matrix4().makeBasis(d.clone().normalize(),V(0,1,0).cross(d).normalize().cross(d.clone().normalize()).multiplyScalar(-1).normalize(),V(0,1,0).cross(d).normalize());
+    const x=e.elements,fix=new THREE.Matrix4().makeBasis(V(x[0],x[1],x[2]),V(x[0],x[1],x[2]).clone().cross(V(x[8],x[9],x[10])).multiplyScalar(-1),V(x[8],x[9],x[10])).setPosition(c);
+    g.applyMatrix4(fix);this.geo(m,g)}
+  done(){for(const k in this.b){const s=this.b[k],g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(s.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(s.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(s.u,2));
+    const o=new THREE.Mesh(g,M(k,this.fr));o.castShadow=k!=='glow'&&k!=='glass';o.receiveShadow=true;if(k==='glass')o.renderOrder=2;this.g.add(o)}scene.add(this.g);return this.g}}
+
+/* ---------- Dům ---------- */
+const slope=(RIDGE-EAVE)/Z, roofY=z=>RIDGE-Math.abs(z)*slope;
+function windowAt(B,axis,pos,s0,s1,y0,y1,out){ // rám se sklem; out = směr ven
+  const w=.07,put=(a,b,c,d,t0,t1,m)=>axis==='x'?B.box(m,a,b,c,d,pos+t0,pos+t1):B.box(m,pos+t0,pos+t1,c,d,a,b);
+  put(s0,s1,y0,y0+w,-.05,.05,'tyrk');put(s0,s1,y1-w,y1,-.05,.05,'tyrk');put(s0,s0+w,y0,y1,-.05,.05,'tyrk');put(s1-w,s1,y0,y1,-.05,.05,'tyrk');
+  const c=(s0+s1)/2,t=y0+(y1-y0)*.68;put(c-.04,c+.04,y0,y1,-.045,.045,'tyrk');put(s0,s1,t-.03,t+.03,-.045,.045,'tyrk');put(s0+w,s1-w,y0+w,y1-w,-.006,.006,'glass');
+  const o=out*.27,a=Math.min(o-.03*out,o+.05*out),b=Math.max(o-.03*out,o+.05*out);put(s0-.16,s1+.16,y1,y1+.2,a,b,'band');put(s0-.16,s0,y0,y1,a,b,'band');put(s1,s1+.16,y0,y1,a,b,'band');put(s0-.2,s1+.2,y0-.09,y0,Math.min(0,out*.34),Math.max(0,out*.34),'band')}
+const sideW=[[-2.7,-1.6,1.5,2.95],[.55,1.75,1.5,2.95]];
+const facW=[[-4.3,-3.2,1.5,2.95],[-2.5,-1.4,1.5,2.95],[-.5,.6,.62,2.85],[1.5,2.6,1.5,2.95],[3.3,4.4,1.5,2.95]];
+
+function shellPart(fr){const B=new Batch(fr),z0=fr?CUT:-Z,z1=fr?Z:CUT,cutf=fr?null:'cut',zi=fr?Z-T:CUT;
+  for(const s of[-1,1]){const xo=s*X,xi=s*(X-T),a=Math.min(xo,xi),b=Math.max(xo,xi),O=s>0?'px':'nx',I=s>0?'nx':'px',inn=s>0?'plaster':'kitchen';
+    const m=(o,i)=>({d:null,[O]:o,[I]:i,pz:cutf,rev:'plaster'});
+    B.wall({...m(null,'cellar')},'z',a,b,CF-.35,CC,z0,z1);B.wall(m('plinth',null),'z',a-(s<0?.04:0),b+(s>0?.04:0),0,GF,z0,z1);B.box({d:null,py:'plinth'},a-(s<0?.04:0),b+(s>0?.04:0),0,GF,z0,z1);
+    if(!fr)B.box({d:null,pz:'cut'},a,b,CC,GF,z0,z1);
+    B.wall(m('facade',inn),'z',a,b,GF,GC,z0,z1,sideW);B.wall(m('facade','plaster'),'z',a,b,GC,EAVE,z0,z1);
+    sideW.forEach(w=>{if(w[0]>=z0&&w[1]<=z1)windowAt(B,'z',s*(X-.2),...w,s)});
+    // štít
+    const S=new THREE.Shape(),e=fr?[[CUT,EAVE],[Z,EAVE],[CUT,roofY(CUT)]]:[[-Z,EAVE],[CUT,EAVE],[CUT,roofY(CUT)],[0,RIDGE]];S.moveTo(...e[0]);e.slice(1).forEach(p=>S.lineTo(...p));S.closePath();
+    if(!fr){const h=new THREE.Path();h.moveTo(-.5,5);h.lineTo(-.5,6.1);h.lineTo(.5,6.1);h.lineTo(.5,5);h.closePath();S.holes.push(h);windowAt(B,'z',s*(X-.2),-.5,.5,5,6.1,s)}
+    const g=new THREE.ExtrudeGeometry(S,{depth:T,bevelEnabled:false});g.rotateY(-Math.PI/2);g.translate(b,0,0);const n=g,gr=g.groups;
+    gr.forEach((q,i)=>{const u=new THREE.BufferGeometry();for(const[k,c]of[['position',3],['normal',3],['uv',2]])u.setAttribute(k,new THREE.Float32BufferAttribute(n.attributes[k].array.slice(q.start*c,(q.start+q.count)*c),c));B.geo(i?'brick':'facade',u)});
+    B.box('band',s>0?X:-X-.1,s>0?X+.1:-X,GC+.12,GC+.34,z0,z1);
+  }
+  // podlahy a stropy
+  const xa=-X+T,xb=X-T,sl=(m,y0,y1,t,b)=>B.box({d:null,pz:fr?null:m,py:t,ny:b},xa,xb,y0,y1,fr?CUT:-Z+T,fr?Z-T:CUT);
+  B.box({d:null,pz:fr?null:'slab',py:'floorC'},xa,xb,CF-.35,CF,fr?CUT:-Z+T,zi);
+  sl('slab',CC,GF-.05,null,'cellar');B.box({d:null,pz:fr?null:'beam',py:'tilesK'},xa,PX,GF-.05,GF,fr?CUT:-Z+T,zi);B.box({d:null,pz:fr?null:'beam',py:'oak'},PX,xb,GF-.05,GF,fr?CUT:-Z+T,zi);
+  sl('slab',GC,AF-.05,null,'plaster');sl('beam',AF-.05,AF,'pine',null);
+  if(!fr)for(let x=xa+.35;x<xb;x+=.8)B.box('beam',x-.09,x+.09,GC+.04,AF-.05,CUT-.3,CUT+.012);
+  // příčka napříč
+  B.wall({d:null,px:'cellar',nx:'cellar',pz:cutf,rev:'cellar'},'z',PX-.15,PX+.15,CF,CC,z0<-Z+T?-Z+T:z0,zi,fr?[]:[]);
+  B.wall({d:null,px:'plaster',nx:'kitchen',pz:cutf,rev:'white'},'z',PX-.15,PX+.15,GF,GC,z0<-Z+T?-Z+T:z0,zi,fr?[]:[[1.35,2.25,GF,2.65]]);
+  // čelní / zadní zeď
+  const fz=fr?[Z-T,Z]:[-Z,-Z+T],o=fr?'pz':'nz',i=fr?'nz':'pz',W=fr?facW:[[-4.2,-3.1,1.5,2.95],[1.1,2.2,1.5,2.95],[3.1,4.2,1.5,2.95]];
+  B.box({d:null,[i]:'cellar'},xa,xb,CF,CC,...fz);const dz=fr?.04:-.04;B.box({d:null,[o]:'plinth',py:'plinth'},-X-.04,X+.04,0,GF,Math.min(fz[0],fz[0]+dz),Math.max(fz[1],fz[1]+dz));
+  B.wall({d:null,[o]:'facade',[i]:'plaster',rev:'plaster'},'x',-X,X,GF,EAVE-.05,...fz,W);B.box('band',-X-.1,X+.1,GC+.12,GC+.34,fr?Z:-Z-.1,fr?Z+.1:-Z);B.box('band',-X-.1,X+.1,EAVE-.42,EAVE-.22,fr?Z:-Z-.16,fr?Z+.16:-Z);
+  W.forEach((w,k)=>{if(fr&&k===2){B.box('green',w[0],w[1],GF,w[3],Z-.3,Z-.22);for(const c of[w[0]+.1,w[0]+.6])for(const y of[GF+.15,GF+.95])B.box('green',c,c+.4,y,y+.65,Z-.22,Z-.19);B.box('glass',w[0]+.1,w[1]-.1,GF+1.7,w[3]-.1,Z-.22,Z-.2);B.box('band',w[0]-.2,w[0],GF,w[3],Z,Z+.06);B.box('band',w[1],w[1]+.2,GF,w[3],Z,Z+.06);B.box('band',w[0]-.2,w[1]+.2,w[3],w[3]+.25,Z,Z+.08);B.cyl('copper',w[1]-.12,GF+1.05,Z-.15,.03,.05)}
+    else windowAt(B,'x',fr?Z-.2:-Z+.2,...w,fr?1:-1)});
+  if(fr)for(let k=0;k<3;k++)B.box('path',-.8-k*.12,.9+k*.12,0,GF-.02-k*.19,Z+.04,Z+.75+k*.32);
+  if(fr)for(const x of[-3.75,-1.95,2.05,3.85])B.box('coal',x-.3,x+.3,.2,.42,Z+.03,Z+.05);
+  // střecha
+  const ro=.55,th=.13,yl=z=>roofY(z)+.16,sec=(a,b)=>{const L=Math.hypot(1,slope),p=(x,z,d)=>V(x,yl(z)+d,z),s=Math.sign(a+b);const A=s>0?a:b,E=s>0?b:a; // A blíž hřebeni
+    const q=(d)=>[p(-X-ro,E,d),p(X+ro,E,d),p(X+ro,A,d),p(-X-ro,A,d)],uv=[[-X-ro,-Math.abs(E)*L],[X+ro,-Math.abs(E)*L],[X+ro,-Math.abs(A)*L],[-X-ro,-Math.abs(A)*L]];
+    const t=q(th),u=q(0);if(s>0){B.quad('roof',t,uv);B.quad('pine',[u[3],u[2],u[1],u[0]],[uv[3],uv[2],uv[1],uv[0]])}else{B.quad('roof',[t[1],t[0],t[3],t[2]],[uv[1],uv[0],uv[3],uv[2]]);B.quad('pine',[u[0],u[1],u[2],u[3]],uv)}
+    for(const sx of[-1,1]){const x=sx*(X+ro),c=[V(x,yl(E),E),V(x,yl(A),A),V(x,yl(A)+th,A),V(x,yl(E)+th,E)];B.quad('pine',(sx>0)===(s>0)?c:c.reverse())}
+    const w=[V(-X-ro,yl(E),E),V(X+ro,yl(E),E),V(X+ro,yl(E)+th,E),V(-X-ro,yl(E)+th,E)];B.quad(fr||s<0?'pine':'brick',s>0?w:w.reverse())};
+  if(fr)sec(CUT,Z+ro);else{sec(-Z-ro,0);sec(0,CUT);for(let x=-X-ro;x<X+ro-.01;x+=.37)B.geo('roof',new THREE.CylinderGeometry(.12,.135,.4,14,1,false,0,Math.PI),x+.18,RIDGE+.2,0,0,0,Math.PI/2)}
+  // krokve
+  for(let x=-X+.75;x<X-.4;x+=.98){const y=.07;if(fr)B.beam('beam',V(x,roofY(CUT)+y,CUT),V(x,roofY(Z+.4)+y,Z+.4),.12,.16);else{B.beam('beam',V(x,roofY(-Z-.4)+y,-Z-.4),V(x,RIDGE+y,0),.12,.16);B.beam('beam',V(x,RIDGE+y,0),V(x,roofY(CUT)+y,CUT),.12,.16);B.box('beam',x+.07,x+.15,6.5,6.66,-1.75,1.75)}}
+  // okap
+  {const zg=(fr?1:-1)*(Z+ro+.07),g=new THREE.CylinderGeometry(.09,.09,2*(X+ro),16,1,true,0,Math.PI);B.geo('copper',g,0,yl(Z+ro)+.05,zg,0,0,Math.PI/2);for(const s of[-1,1])B.cyl('copper',s*(X-.1),2,(fr?1:-1)*(Z+.12),.05,3.9)}
+  return B}
+
+const H=shellPart(false), F=shellPart(true);
+/* střední nosná zeď, na ní přístroj */
+H.box({d:null,pz:'cellar'},-X+T,X-T,CF,CC,-.2,.2);
+H.box({d:null,pz:'kitchen'},-X+T,PX-.15,GF,GC,-.2,.2);H.box({d:null,pz:'plaster'},PX+.15,X-T,GF,GC,-.2,.2);
+H.box('brick',-.95,-.35,AF,RIDGE+1.05,-1.1,-.5);H.box('slab',-1.02,-.28,RIDGE+1.05,RIDGE+1.15,-1.17,-.43);
+
+/* ---------- Zařízení místností ---------- */
+const z0=.2;
+{ // obývací pokoj
+  const y=GF;
+  H.box('white',PX+.15,X-T,y,y+.12,z0,z0+.02);
+  H.geo('rug',new THREE.PlaneGeometry(2.9,1.75),2.7,y+.012,1.75,0,-Math.PI/2);
+  const s=2.75;H.rb('sofa',s,y+.27,.82,2.2,.3,.9,.08);H.rb('sofa',s,y+.62,.44,2.2,.62,.22,.1);for(const k of[-1,1]){H.rb('sofa',s+k*1.05,y+.42,.82,.24,.52,.92,.09);H.rb('sofa',s+k*.48,y+.46,.9,.9,.16,.72,.07)}
+  H.rb('pillow',s-.65,y+.72,.72,.44,.42,.15,.07,.15,-.3);H.rb('mint',s+.6,y+.72,.72,.44,.42,.15,.07,-.2,-.3);for(const k of[-1,1])for(const q of[.5,1.15])H.cyl('walnut',s+k*.95,y+.06,q,.03,.12);
+  H.rb('walnut',2.7,y+.42,1.85,1.15,.05,.6,.02);for(const a of[-.5,.5])for(const b of[-.22,.22])H.cyl('walnut',2.7+a,y+.2,1.85+b,.022,.4);H.cyl('green',2.95,y+.52,1.85,.06,.14,.08);H.rb('blue',2.45,y+.46,1.88,.26,.03,.19,.01,.3);H.rb('ochre',2.46,y+.487,1.88,.22,.025,.17,.01,.1);
+  // knihovna
+  const bx=4.35,bw=1.2;H.box('walnut',bx-bw/2,bx+bw/2,y,y+2.1,z0,z0+.03);for(let k=0;k<6;k++)H.box('walnut',bx-bw/2,bx+bw/2,y+k*.41,y+k*.41+.035,z0,z0+.32);for(const k of[-1,1])H.box('walnut',bx+k*bw/2-.02,bx+k*bw/2+.02,y,y+2.09,z0,z0+.32);
+  for(let k=0;k<5;k++){let x=bx-bw/2+.05;while(x<bx+bw/2-.12){const w=rr(.025,.055),h=rr(.2,.31);if(rnd()<.86)H.box(['tyrk','green','blue','mint','sofa','tyrk'][rnd()*6|0],x,x+w,y+k*.41+.035,y+k*.41+.035+h,z0+.05,z0+rr(.2,.27));x+=w+.004}}
+  // obraz nad pohovkou
+  H.box('walnut',2.2,3.3,y+1.42,y+2.12,z0,z0+.03);H.box('linen',2.25,3.25,y+1.47,y+2.07,z0+.03,z0+.034);H.box('sofa',2.35,3.15,y+1.55,y+1.73,z0+.034,z0+.036);H.box('ochre',2.35,3.15,y+1.73,y+1.99,z0+.034,z0+.036);H.geo('red',new THREE.CircleGeometry(.09,24),2.95,y+1.84,z0+.04);
+  // květina
+  H.cyl('clay',-.6,y+.17,.62,.13,.34,.18);for(let k=0;k<26;k++){const a=rnd()*6.3,t=rr(.3,1.1);H.geo('leaf',new THREE.SphereGeometry(1,8,6),-.6+Math.cos(a)*t*.28,y+.5+rr(0,.75),.65+Math.sin(a)*t*.22,a,rr(-.8,.8),rr(-.8,.8),V(.13,.012,.05))}H.cyl('beam',-.6,y+.55,.63,.018,.6);
+  // zásuvka
+  H.rb('white',DEV.x,y+.3,z0+.012,.085,.085,.025,.01);H.rb('dark',DEV.x,y+.31,z0+.045,.05,.07,.05,.01);
+}
+{ // kuchyně
+  const y=GF;H.box('white',-X+T,PX-.15,y,y+.1,z0,z0+.02);
+  H.box('green',-5,-2.45,y+.08,y+.86,z0,z0+.58);H.box('pine',-5.02,-2.42,y+.86,y+.9,z0,z0+.62);for(let k=0;k<4;k++){H.box('linen',-4.95+k*.62,-4.38+k*.62,y+.13,y+.8,z0+.58,z0+.6);H.rb('copper',-4.45+k*.62,y+.66,z0+.62,.02,.12,.02,.008)}
+  H.box('tilesK',-5.02,-2.42,y+.9,y+1.4,z0,z0+.012);
+  H.box('green',-5,-3.3,y+1.6,y+2.3,z0,z0+.34);for(let k=0;k<3;k++)H.box('linen',-4.96+k*.56,-4.44+k*.56,y+1.64,y+2.26,z0+.34,z0+.355);
+  H.rb('white',-2.05,y+.45,z0+.32,.66,.9,.6,.03);H.box('dark',-2.3,-1.8,y+.2,y+.62,z0+.62,z0+.63);H.box('dark',-2.36,-1.74,y+.9,y+.915,z0+.04,z0+.6);H.cyl('red',-2.2,y+.99,z0+.3,.13,.16);H.cyl('steel',-1.92,y+.97,z0+.42,.1,.12);
+  H.box('beam',-3.1,-1.7,y+1.62,y+1.66,z0,z0+.22);for(let k=0;k<6;k++)H.cyl(['jar','ochre','linen','green','red','linen'][k],-3+k*.23,y+1.73,z0+.11,.05,.14);
+  H.cyl('steel',-3.7,y+1.02,z0+.12,.015,.26);H.geo('linen',new THREE.LatheGeometry([[0,0],[.1,.02],[.17,.09]].map(p=>new THREE.Vector2(...p)),24),-4.4,y+.91,z0+.35);for(let k=0;k<5;k++)H.geo(k%2?'red':'ochre',new THREE.SphereGeometry(.045,14,10),-4.4+Math.cos(k*1.3)*.07,y+.99,z0+.35+Math.sin(k*1.3)*.07);
+  const tx0=-3.5,tz=1.8;H.rb('pine',tx0,y+.75,tz,1.4,.05,.8,.02);for(const a of[-.6,.6])for(const b of[-.32,.32])H.rb('pine',tx0+a,y+.37,tz+b,.06,.73,.06,.01);
+  for(const[a,b,r]of[[-.4,-.55,0],[.4,-.55,0],[-1,.05,Math.PI/2],[1,.05,-Math.PI/2]]){const c=Math.cos(r),s=Math.sin(r),P=(px,pz)=>[tx0+a+px*c+pz*s,tz+b-px*s+pz*c];let q=P(0,0);H.rb('beam',q[0],y+.45,q[1],.4,.04,.4,.015,r);q=P(0,-.19);H.rb('beam',q[0],y+.86,q[1],.38,.16,.03,.012,r);for(const u of[-.17,.17]){q=P(u,-.19);H.rb('beam',q[0],y+.47,q[1],.035,.94,.035,.01);q=P(u,.17);H.rb('beam',q[0],y+.22,q[1],.035,.44,.035,.01)}}
+  H.cyl('blue',tx0,y+.88,tz,.05,.2,.035);for(let k=0;k<9;k++)H.geo(k%3?'ochre':'red',new THREE.SphereGeometry(.035,10,8),tx0+rr(-.1,.1),y+1.12+rr(-.06,.08),tz+rr(-.1,.1));for(const d of[-.4,.4]){H.cyl('white',tx0+d,y+.785,tz+.15,.12,.015);}
+}
+// lampy
+for(const[x,y,z]of[[-3.2,GC,1.7],[2.2,GC,1.7]]){H.cyl('dark',x,y-.2,z,.008,.4);H.geo('green',new THREE.LatheGeometry([[.04,.2],[.08,.17],[.24,0]].map(p=>new THREE.Vector2(...p)),32),x,y-.6,z);H.geo('linen',new THREE.LatheGeometry([[.235,0],[.075,.165]].map(p=>new THREE.Vector2(...p)),32),x,y-.6,z);H.geo('glow',new THREE.SphereGeometry(.06,16,12),x,y-.55,z)}
+for(const x of[-3.2,2.4]){H.cyl('dark',x,CC-.06,1.7,.05,.12);H.geo('glow',new THREE.SphereGeometry(.055,16,12),x,CC-.16,1.7)}
+{ // sklep
+  const y=CF;
+  for(let k=0;k<4;k++)H.box('beam',-4.95,-3.2,y+.15+k*.48,y+.19+k*.48,z0+.02,z0+.42);for(const x of[-4.95,-3.24])for(const z of[.24,.58])H.box('beam',x,x+.05,y,y+1.75,z,z+.05);
+  for(let k=0;k<4;k++)for(let i=0;i<9;i++){if(rnd()<.1)continue;const x=-4.8+i*.185,h=.2,Y=y+.19+k*.48;H.cyl(['jar','ochre','green','red'][(k+(i>4))%4],x,Y+h/2,.42,.062,h,.062,14);H.cyl('steel',x,Y+h+.015,.42,.058,.035,.058,14)}
+  const c=[-2.35,.72];for(const s of[-1,1]){H.box('pine',c[0]-.5,c[0]+.5,y,y+.5,c[1]+s*.38-.015,c[1]+s*.38+.015);H.box('pine',c[0]+s*.5-.015,c[0]+s*.5+.015,y,y+.5,c[1]-.38,c[1]+.38)}for(let k=0;k<80;k++)H.geo('potato',new THREE.SphereGeometry(1,8,6),c[0]+rr(-.43,.43),y+.42+rr(0,.14),c[1]+rr(-.3,.3),rnd()*6,0,rnd(),V(.065,.045,.05));
+  for(let k=0;k<150;k++){const a=rnd()*6.3,q=Math.sqrt(rnd());H.geo('coal',new THREE.DodecahedronGeometry(rr(.05,.1)),-4.35+Math.cos(a)*q*.6,y+Math.max(.03,(1-q)*.5),1.75+Math.sin(a)*q*.55,rnd()*6,rnd()*6)}
+  const bar=(x,z,s)=>{H.geo('pine',new THREE.LatheGeometry([[0,0],[.24,0],[.3,.2],[.32,.42],[.3,.64],[.24,.84],[.23,.82],[0,.82]].map(p=>new THREE.Vector2(p[0]*s,p[1]*s)),28),x,y,z);for(const h of[.1,.27,.57,.74])H.geo('dark',new THREE.CylinderGeometry((h<.4?.292+h*.05:.33-(h-.4)*.13)*s,(h<.4?.278+h*.05:.335-(h-.4)*.13)*s,.035*s,28,1,true),x,y+h*s,z)};
+  bar(4.55,.65,1);bar(3.85,.6,.95);bar(4.5,1.4,.85);
+  H.rb('beam',1.35,y+.85,.5,1.9,.07,.6,.015);for(const a of[-.85,.85])for(const b of[-.22,.22])H.rb('beam',1.35+a,y+.41,.5+b,.09,.82,.09,.01);H.box('beam',.45,2.25,y+.25,y+.29,.25,.75);
+  H.rb('red',.85,y+.97,.45,.45,.18,.24,.02);H.rb('steel',.85,y+1.09,.45,.2,.03,.03,.01);H.rb('steel',1.9,y+.95,.62,.14,.13,.24,.02);H.cyl('ochre',1.35,y+.37,.5,.13,.17);H.cyl('blue',1.75,y+.38,.5,.11,.2);
+  H.box('walnut',.5,2.2,y+1.2,y+1.75,z0,z0+.02);for(let k=0;k<7;k++){H.rb('beam',.68+k*.23,y+1.58-(k%2)*.02,z0+.04,.03,.14,.03,.01);H.rb('steel',.68+k*.23,y+1.42-(k%2)*.03,z0+.04,.018+(k%3)*.018,.2,.012,.004)}
+  H.box('green',-.85,-.05,y,y+1.85,z0,z0+.05);for(const h of[.35,1.4])H.box('dark',-.85,-.25,y+h,y+h+.05,z0+.05,z0+.06);H.box('beam',-.95,-.85,y,y+1.95,z0,z0+.08);H.box('beam',-.05,.05,y,y+1.95,z0,z0+.08);H.box('beam',-.95,.05,y+1.85,y+1.95,z0,z0+.08);
+}
+{ // půda
+  const y=AF;H.rb('walnut',2.6,y+.3,.4,1.1,.55,.6,.03);H.box('copper',2.04,3.16,y+.42,y+.45,.09,.71);H.rb('pine',3.9,y+.25,.9,.6,.5,.5,.01);H.rb('pine',4,y+.68,.85,.45,.36,.4,.01,.2);H.rb('linen',-3.4,y+.22,.6,.9,.44,.6,.12);H.rb('red',-2.4,y+.18,1,.6,.36,.4,.04,.4);H.box('beam',-X+.6,X-.6,y+2.62,y+2.8,1.62,1.8);for(const x of[-3,1,4.2])H.box('beam',x,x+.16,y,y+2.62,1.63,1.79);}
+H.done();F.done();
+
+/* ---------- Přístroj ---------- */
+{const g=new THREE.Group(),w=.22,h=.22,d=.035,sg=new RoundedBoxGeometry(w,h,d,5,.012),sh=new THREE.Mesh(sg,M('shell'));
+  const p=sg.attributes.position,bow=(x,z)=>z>0?z+.009*(1-(x/(w/2))**2):z;for(let i=0;i<p.count;i++)p.setZ(i,bow(p.getX(i),p.getZ(i)));sg.computeVertexNormals();
+  const t=new THREE.TextureLoader().load(FACE,()=>dirty=true);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;
+  const fg=new THREE.PlaneGeometry(w-.014,h-.014,24,1),q=fg.attributes.position;for(let i=0;i<q.count;i++)q.setZ(i,bow(q.getX(i),d/2)+.0008);fg.computeVertexNormals();
+  const fm=mat({map:t,roughness:.38},'');const fc=new THREE.Mesh(fg,fm);g.add(sh,fc);g.position.set(DEV.x,DEV.y,z0+d/2+.002);sh.castShadow=true;fc.receiveShadow=sh.receiveShadow=true;
+  const cv=new THREE.CatmullRomCurve3([V(DEV.x,DEV.y-.1,z0+.015),V(DEV.x+.004,DEV.y-.5,z0+.012),V(DEV.x-.004,DEV.y-1.1,z0+.012),V(DEV.x,GF+.36,z0+.05)]);const cb=new THREE.Mesh(new THREE.TubeGeometry(cv,40,.004,8),M('white'));cb.castShadow=true;scene.add(g,cb);
+  const rr2=(P,a,q)=>{P.moveTo(-a+q,-a);P.lineTo(a-q,-a);P.quadraticCurveTo(a,-a,a,-a+q);P.lineTo(a,a-q);P.quadraticCurveTo(a,a,a-q,a);P.lineTo(-a+q,a);P.quadraticCurveTo(-a,a,-a,a-q);P.lineTo(-a,-a+q);P.quadraticCurveTo(-a,-a,-a+q,-a);return P};
+  const fs=rr2(new THREE.Shape(),w/2+.1*w,.024);fs.holes.push(rr2(new THREE.Path(),w/2+.001,.012));
+  const fr=new THREE.Mesh(new THREE.ExtrudeGeometry(fs,{depth:.012,bevelEnabled:false}),new THREE.MeshBasicMaterial({color:'#86e58f',toneMapped:false}));fr.position.set(DEV.x,DEV.y,z0+.002);scene.add(fr)}
+
+/* značka na zdi: v dálce se zvětšuje, aby byl přístroj vždy vidět */
+const mark=new THREE.Group(),mkM=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,toneMapped:false,depthWrite:false}),mkP=mkM('#25c25a',1);
+{const a=new THREE.Mesh(new THREE.CircleGeometry(1,64),mkM('#7df08f',.62)),b=new THREE.Mesh(new THREE.RingGeometry(.9,1,64),mkM('#17a84a',1)),c=new THREE.Mesh(new THREE.RingGeometry(.93,1,64),mkP);b.position.z=.001;c.name='puls';mark.add(a,b,c);mark.children.forEach((m,i)=>m.renderOrder=1+i*.1);mark.position.set(DEV.x,DEV.y,z0+.004);scene.add(mark)}
+function setMark(){const d=cam.position.distanceTo(mark.position),q=Math.min(1.05,Math.max(.24,d*.022)),k=calm?0:(performance.now()/1700)%1;mark.scale.set(q,q,1);const c=mark.children[2];c.scale.setScalar(1+k*.75);mkP.opacity=calm?0:(1-k)*.95;return q}
+
+/* ---------- Pozemek ---------- */
+function land(fr){const B=new Batch(fr),S=new THREE.Shape(),a=Math.asin(CUT/LAND),n=90,w=X,cx=LAND*Math.cos(a);
+  const a0=fr?Math.PI-a:Math.PI-a,a1=fr?a:2*Math.PI+a;const pts=[];for(let i=0;i<=n;i++){const t=a0+(a1-a0)*i/n;pts.push([LAND*Math.cos(t),LAND*Math.sin(t)])}
+  const hz=fr?Z:-Z,notch=[[w,CUT],[w,hz],[-w,hz],[-w,CUT]];const out=[...pts,...notch];
+  const top=new THREE.Shape(out.map(p=>new THREE.Vector2(p[0],-p[1])));const cap=new THREE.ShapeGeometry(top);cap.rotateX(-Math.PI/2);B.geo('grass',cap);
+  const D=-4.6,Bt=CF-.35;for(let i=0;i<n;i++){const[p,q]=[pts[i],pts[i+1]],v=(k,y)=>V(k[0],y,k[1]);const c=[v(q,D),v(p,D),v(p,0),v(q,0)];const u=(i/n)*30,u2=((i+1)/n)*30;B.quad('soil',fr?c:c,[[u2,D],[u,D],[u,0],[u2,0]])}
+  if(!fr){const y=0;B.quad('soil',[V(-cx,D,CUT),V(-w,D,CUT),V(-w,y,CUT),V(-cx,y,CUT)]);B.quad('soil',[V(w,D,CUT),V(cx,D,CUT),V(cx,y,CUT),V(w,y,CUT)]);B.quad('soil',[V(-w,D,CUT),V(w,D,CUT),V(w,Bt,CUT),V(-w,Bt,CUT)])}
+  if(fr){for(let k=0;k<11;k++)B.rb('path',.05+Math.sin(k*.7)*.12,.02,6+k*.86,1.15,.06,.74,.03,rr(-.05,.05))}
+  B.done()}
+land(false);land(true);
+function scatter(n,geo,m,fn,sh=false,at=null){const I=new THREE.InstancedMesh(geo,m,n),o=new THREE.Object3D(),c=new THREE.Color();for(let i=0;i<n;i++){fn(o,c,i);o.updateMatrix();I.setMatrixAt(i,o.matrix);I.setColorAt(i,c)}I.castShadow=sh;I.receiveShadow=true;if(at)I.position.copy(at);I.frustumCulled=false;scene.add(I)}
+const blade=new THREE.BufferGeometry();blade.setAttribute('position',new THREE.Float32BufferAttribute([-.018,0,0,.018,0,0,.02,.15,.03, .03,0,.02,.06,0,.01,.09,.11,-.02, -.05,0,.02,-.02,0,.03,-.07,.12,.05],3));blade.setAttribute('normal',new THREE.Float32BufferAttribute(Array(9).fill([0,1,0]).flat(),3));blade.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(18).fill(0),2));
+const small=Math.min(innerWidth,innerHeight)<700;
+for(const fr of[false,true]){const m=mat({color:'#8ba052',roughness:1,side:THREE.DoubleSide},'blade',fr);scatter((small?7000:15000)*(fr?.8:1)|0,blade,m,(o,c)=>{let x,z;do{const a=rnd()*6.2832,q=Math.sqrt(rnd())*(LAND-.15);x=Math.cos(a)*q;z=Math.sin(a)*q}while((fr?z<CUT+.05:z>CUT-.08)||(Math.abs(x)<X+.12&&Math.abs(z)<Z+.12)||(fr&&x>-.7&&x<.8&&z>Z));o.position.set(x,-.01,z);o.rotation.set(0,rnd()*6.3,0);o.scale.setScalar(rr(.6,1.5));c.setHSL(rr(.2,.28),rr(.35,.55),rr(.38,.6))})}
+const lf=new THREE.CircleGeometry(.075,4);lf.scale(1.35,.72,1);const lm=mat({color:'#ffffff',roughness:.8,side:THREE.DoubleSide},'leafy');
+const crown=(cx,cy,cz,rx,ry,n,hue)=>scatter(n,lf,lm,(o,c)=>{const u=rr(-1,1),a=rnd()*6.3,q=.72+.28*rnd(),s=Math.sqrt(1-u*u),b=1+.16*Math.sin(a*3+u*5);o.position.set(Math.cos(a)*s*rx*q*b,u*ry*q*b,Math.sin(a)*s*rx*q*b);o.rotation.set(rnd()*6,rnd()*6,rnd()*6);o.scale.setScalar(rr(.8,1.7));c.setHSL(hue+rr(-.03,.03),rr(.42,.6),rr(.09,.23)*(.7+.45*(u+1)/2))},true,V(cx,cy,cz));
+const kk=small?.55:1;
+{const T1=new Batch(false);for(const[x,z,h]of[[-9.6,-6.6,2.6],[10.4,-7.4,2.2],[-12.4,-1.2,1.9]]){T1.geo('beam',new THREE.CylinderGeometry(.11,.2,h+1.2,12),x,(h+1.2)/2,z);for(let k=0;k<5;k++)T1.beam('beam',V(x,h,z),V(x+Math.cos(k*1.3)*1.1,h+rr(.7,1.5),z+Math.sin(k*1.3)*1.1),.08,.08)}T1.done();
+crown(-9.6,4.6,-6.6,2.3,1.9,5200*kk|0,.27);crown(10.4,4,-7.4,2,1.8,4600*kk|0,.24);crown(-12.4,3.1,-1.2,1.5,1.35,3000*kk|0,.21);
+for(const[x,z,q]of[[-6.5,-3.4,.7],[-6.4,-1.7,.55],[6.6,-3.2,.75],[6.5,-1.4,.55],[8.2,.9,.6],[-8,1.4,.5]])crown(x,q*.7,z,q,q*.75,1000*kk|0,.29)}
+
+/* podkladová výkresová plocha */
+let planM;
+{const c=canvas(1536),g=c.getContext('2d');g.strokeStyle=g.fillStyle='#fff';const m=1536/60,P=v=>768+v*m,ln=(a,b,d,e,w=1.6)=>{g.lineWidth=w;g.beginPath();g.moveTo(P(a),P(b));g.lineTo(P(d),P(e));g.stroke()};
+  g.globalAlpha=.16;for(let i=-30;i<=30;i+=2){ln(i,-30,i,30,1);ln(-30,i,30,i,1)}g.globalAlpha=.75;g.font='500 17px Jost,sans-serif';g.textAlign='center';
+  const plan=(ox,oz)=>{g.save();g.translate(ox*m,oz*m);for(const o of[0,T]){g.lineWidth=2.4;g.strokeRect(P(-X+o),P(-Z+o),(2*X-2*o)*m,(2*Z-2*o)*m)}ln(-X+T,-.2,X-T,-.2);ln(-X+T,.2,X-T,.2);ln(PX-.15,-Z+T,PX-.15,Z-T);ln(PX+.15,-Z+T,PX+.15,Z-T);
+    ln(-X,Z+1,X,Z+1);ln(-X,Z+.7,-X,Z+1.3);ln(X,Z+.7,X,Z+1.3);g.fillText('11 000',P(0),P(Z+.8));ln(X+1,-Z,X+1,Z);ln(X+.7,-Z,X+1.3,-Z);ln(X+.7,Z,X+1.3,Z);g.save();g.translate(P(X+.8),P(0));g.rotate(-Math.PI/2);g.fillText('8 500',0,0);g.restore();g.restore()};
+  plan(-20.5,13);plan(21,14);plan(-22,-14);plan(21,-13);
+  g.globalCompositeOperation='destination-in';g.globalAlpha=1;const q=g.createRadialGradient(768,768,380,768,768,768);q.addColorStop(0,'#000');q.addColorStop(1,'transparent');g.fillStyle=q;g.fillRect(0,0,1536,1536);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=aniso;const o=new THREE.Mesh(new THREE.PlaneGeometry(60,60),planM=new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:.34,depthWrite:false,toneMapped:false}));o.rotation.x=-Math.PI/2;o.position.y=-4.62;scene.add(o)}
+
+/* ---------- Dosah 14 m ---------- */
+const reach=new THREE.Group();scene.add(reach);
+const fres=(op)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{a:{value:op},c:{value:new THREE.Color()}},vertexShader:'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;gl_Position=projectionMatrix*p;}',fragmentShader:'varying vec3 n,v;uniform float a;uniform vec3 c;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.6);gl_FragColor=vec4(c,(f*.75+.035)*a);}'});
+const sph=new THREE.Mesh(new THREE.SphereGeometry(REACH,96,64),fres(1));sph.position.copy(DEV);sph.renderOrder=5;reach.add(sph);
+const lineM=new THREE.MeshBasicMaterial({color:'#c9ffdc',transparent:true,toneMapped:false}),orM=new THREE.MeshBasicMaterial({color:'#ffb066',transparent:true,toneMapped:false});
+{const r=Math.sqrt(REACH**2-DEV.y**2),o=new THREE.Mesh(new THREE.TorusGeometry(r,.035,8,220),lineM);o.rotation.x=Math.PI/2;o.position.set(DEV.x,.06,DEV.z);reach.add(o);
+ const u=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,REACH,8),orM);u.rotation.z=Math.PI/2;u.position.set(DEV.x+REACH/2,DEV.y,DEV.z);u.material.depthTest=false;u.renderOrder=6;reach.add(u);for(const x of[DEV.x,DEV.x+REACH]){const b=new THREE.Mesh(new THREE.SphereGeometry(.13,16,12),orM);b.position.set(x,DEV.y,DEV.z);b.renderOrder=6;reach.add(b)}}
+/* kóta 180 cm */
+const dim=new THREE.Group();scene.add(dim);{const x=DEV.x-.4,z=z0+.03,a=(w,h,X,Y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,.004),orM);b.position.set(X,Y,z);dim.add(b)};a(.008,1.8,x,GF+.9);a(.12,.008,x,GF+.005);a(.12,.008,x,DEV.y)}
+
+/* ---------- Voda ve zdech ---------- */
+const nD=small?420:620,dp=[],dr=[];for(let i=0;i<nD;i++){const c=i%5,x=c<2?rr(-X+.04,-X+T-.04):c<4?rr(X-T+.04,X-.04):rr(PX-.12,PX+.12);dp.push(x,0,CUT+.02);dr.push(rnd(),rr(.55,1.3),rnd(),-4.35)}
+const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.Float32BufferAttribute(dp,3));dg.setAttribute('r',new THREE.Float32BufferAttribute(dr,4));
+const DU={flow:{value:0},top:{value:1.8},amt:{value:1},px:{value:1},vis:{value:1},dir:{value:1}};
+const drops=new THREE.Points(dg,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:DU,
+  vertexShader:`attribute vec4 r;uniform float flow,top,amt,px,vis,dir;varying float o,s;void main(){float L=6.6,y=r.w+mod(r.x*L+flow*r.y,L);vec3 p=vec3(position.x+sin(y*5.+r.z*30.)*.018,y,position.z);
+   float t=top+(r.z-.5)*.7;s=smoothstep(-2.3,-2.6,y)*(1.-dir);o=vis*smoothstep(r.w,r.w+.4,y)*max(smoothstep(t+.1,t-.3,y)*step(r.z,amt),s*step(r.z,max(amt,.55)));vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(px*(.05+.03*r.x)*(1.+.4*s)/-m.z,2.5,64.);}`,
+  fragmentShader:`varying float o,s;void main(){if(o<.01)discard;vec2 q=(gl_PointCoord-.5)*2.;float w=1.-smoothstep(-.1,-1.,q.y)*.9;float d=length(vec2(q.x/max(w,.05),q.y*.95));float a=smoothstep(.85,.6,d);float g=smoothstep(.42,.0,length(q-vec2(-.2,.12)));gl_FragColor=vec4(mix(mix(vec3(.30,.66,.95),vec3(.02,.33,.92)*(1.-.45*smoothstep(.5,.8,d)),s),vec3(.93,.98,1.),g*(1.-.25*s)),a*o);}`}));
+drops.frustumCulled=false;drops.renderOrder=3;scene.add(drops);
+
+
+/* ---------- Póry cihly: zvětšený řez, výškové pole + voda jako druhá plocha ---------- */
+const MW=11,MH=7,TW=small?1100:1400,TH=Math.round(TW*MH/MW),PXL=MW/TW,YB=-3.75;
+const ms=new THREE.Scene(),mcam=new THREE.PerspectiveCamera(32,1,.1,60);ms.environment=scene.environment;ms.environmentIntensity=.45;
+{const l=new THREE.DirectionalLight('#fff0dc',2.7);l.position.set(-5,6,6.5);ms.add(l,new THREE.HemisphereLight('#eaf3ff','#6b4a3a',1.05))}
+const mU={k:{value:1},t:{value:0},flow:{value:0},film:{value:0},px:{value:-99},pa:{value:0},data:{value:null},dir:{value:1},psz:{value:1}};
+seed=4242;
+const chan=[.2,.085,.18,.12,.23,.07,.25,.13,.2,.08,.22].map((r,i)=>({r,x:i-5,a:rr(.08,.15),f:rr(.8,1.35),p:rnd()*6.3,q:rnd()*6.3,g:rr(1.2,2),h:THREE.MathUtils.mapLinear(r,.07,.25,1.6,-1.05)}));
+const xc=(c,y)=>c.x+c.a*Math.sin(y*c.f+c.p)+.35*c.a*Math.sin(y*2.7*c.f+c.q),cr=(c,y)=>c.r*(1+.24*Math.sin(y*c.g+c.q)+.12*Math.sin(y*c.g*2.4+c.p)),lvl=c=>YB+(c.h-YB)*mU.k.value;
+const links=[];for(let i=0;i<10;i++)for(let k=0;k<3;k++){const y=-3+k*2.2+rr(0,1.5),y2=y+rr(-.5,.5),a=chan[i],b=chan[i+1];links.push({ax:xc(a,y),ay:y,bx:xc(b,y2),by:y2,r:rr(.035,.075),h:Math.min(a.h,b.h)})}
+const voids=[];for(let i=0;i<190;i++)voids.push({x:rr(-MW/2,MW/2),y:rr(-MH/2,MH/2),r:.02+.1*rnd()**3,e:rr(.6,1.5)});
+const lat=new Float32Array(65536).map(()=>rnd()),nz=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);const L=(a,b)=>lat[((b&255)<<8)|(a&255)];return(L(i,j)*(1-u)+L(i+1,j)*u)*(1-v)+(L(i,j+1)*(1-u)+L(i+1,j+1)*u)*v};
+let pores=null,salts=null,mdots=null;const saltP=[];
+function* buildPores(){
+  const cv=canvas(TW,TH),bv=canvas(TW,TH),g=cv.getContext('2d'),b=bv.getContext('2d'),sc=TW/1400;
+  g.fillStyle='#a34d32';g.fillRect(0,0,TW,TH);b.fillStyle='#777';b.fillRect(0,0,TW,TH);blot(g,TW,TH,90,170*sc,.13);
+  for(let i=0;i<9000;i++){if(i%500===0)yield;const q=(1.6+17*rnd()**4.2)*sc,x=rnd()*TW,y=rnd()*TH,n=6+(rnd()*4|0),t=rnd(),o=rnd()*6.3,k=rr(.65,1);
+    const c=t<.66?hsl(rr(10,18),rr(46,60),rr(31,46)):t<.88?hsl(rr(20,30),rr(36,52),rr(50,66)):t<.96?hsl(rr(6,14),rr(26,38),rr(18,27)):hsl(rr(28,36),58,rr(46,54));
+    const P=new Path2D();for(let m=0;m<n;m++){const a=o+m/n*6.283,d=q*rr(.78,1.1);P.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d*k)}P.closePath();
+    g.fillStyle=c;g.fill(P);if(q>6*sc){g.save();g.clip(P);const G=g.createLinearGradient(x-q,y-q,x+q,y+q);G.addColorStop(0,'rgba(255,240,220,.3)');G.addColorStop(1,'rgba(30,5,0,.34)');g.fillStyle=G;g.fillRect(x-q,y-q,2*q,2*q);g.restore()}
+    b.fillStyle=hsl(0,0,rr(34,78));b.fill(P)}
+  g.fillStyle='rgba(168,80,50,.26)';g.fillRect(0,0,TW,TH);blot(g,TW,TH,120,120*sc,.09);speck(g,TW,TH,30000,.2);speck(b,TW,TH,26000,.4);yield;
+  const C=g.getImageData(0,0,TW,TH).data,Bm=b.getImageData(0,0,TW,TH).data,N=TW*TH,hg=new Float32Array(N),dp=new Float32Array(N),D=new Uint8Array(N*4),en=(v,a,b)=>Math.max(0,Math.min(255,(v-a)/(b-a)*255));
+  for(let j=0;j<TH;j++){if(j%16===0)yield;const y=(j+.5)*PXL-MH/2;
+    const row=chan.map(c=>{const x=xc(c,y),s=(xc(c,y+.02)-x)/.02;return{x,cs:1/Math.hypot(1,s),r:cr(c,y),h:c.h}}),lk=links.filter(l=>y>Math.min(l.ay,l.by)-.35&&y<Math.max(l.ay,l.by)+.35),vd=voids.filter(v=>Math.abs(y-v.y)<v.r*2);
+    for(let i=0;i<TW;i++){const x=(i+.5)*PXL-MW/2,w=(nz(x*5+90,y*5+90)-.5)*.07+(nz(x*15+90,y*15+90)-.5)*.045;let m=9,u=1.3,R0=.1,h=0;
+      const near=Math.round(x+5);for(let a=Math.max(0,near-1);a<=Math.min(10,near+1);a++){const c=row[a],d=(x-c.x)*c.cs+w,q=(Math.abs(d)-c.r);if(q<m){m=q;u=d/c.r;R0=c.r;h=c.h}}
+      for(const l of lk){const ex=l.bx-l.ax,ey=l.by-l.ay,t=Math.max(0,Math.min(1,((x-l.ax)*ex+(y-l.ay)*ey)/(ex*ex+ey*ey))),qx=x-l.ax-ex*t,qy=y-l.ay-ey*t,d=Math.hypot(qx,qy)+w*.7,q=d-l.r;if(q<m){m=q;u=d/l.r*(qy<0?-1:1);R0=l.r;h=l.h}}
+      let z=m<0?Math.sqrt(Math.max(0,1-u*u))*R0*1.45:0;for(const v of vd){const q=Math.hypot((x-v.x)*v.e,y-v.y)+w*.4;if(q<v.r)z=Math.max(z,Math.sqrt(v.r*v.r-q*q)*1.1)}
+      const p=j*TW+i;dp[p]=z;hg[p]=-z+(Bm[p*4]/255-.5)*(z>0?.012:.04);D[p*4]=en(u,-1.3,1.3);D[p*4+1]=en(h,-4,4);D[p*4+2]=en(R0,0,.4);D[p*4+3]=en(z,0,.4)}}
+  const col=new Uint8Array(N*4),nm=new Uint8Array(N*4),H=(i,j)=>hg[Math.max(0,Math.min(TH-1,j))*TW+Math.max(0,Math.min(TW-1,i))];
+  for(let j=0;j<TH;j++){if(j%24===0)yield;for(let i=0;i<TW;i++){const p=j*TW+i,q=p*4;let oc=0;const h0=hg[p];for(let s=1;s<10;s++)oc=Math.max(oc,H(Math.round(i-s*2.3),Math.round(j+s*2.8))-h0-s*3.6*PXL*.75);const sh=1-.42*Math.min(1,Math.max(0,oc)/.07);
+    const ao=(1-.55*Math.min(1,dp[p]/.33))*sh;for(let k=0;k<3;k++)col[q+k]=C[q+k]*(dp[p]>0?ao*(k===0?1:.94):ao);col[q+3]=255;
+    const dx=(H(i-1,j)-H(i+1,j))/(2*PXL)*(dp[p]>0?.5:.75),dy=(H(i,j-1)-H(i,j+1))/(2*PXL)*(dp[p]>0?.5:.75),l=1/Math.hypot(dx,dy,1);nm[q]=(dx*l*.5+.5)*255;nm[q+1]=(dy*l*.5+.5)*255;nm[q+2]=(l*.5+.5)*255;nm[q+3]=255}}
+  const dt=(a,c,mip=true)=>{const t=new THREE.DataTexture(a,TW,TH);t.magFilter=THREE.LinearFilter;t.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.generateMipmaps=mip;t.anisotropy=aniso;if(c)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t};
+  yield;const G=new THREE.PlaneGeometry(MW,MH,small?300:380,small?190:240),P=G.attributes.position;for(let i=0;i<P.count;i++)P.setZ(i,H(Math.round((P.getX(i)/MW+.5)*TW),Math.round((P.getY(i)/MH+.5)*TH)));
+  const bm=new THREE.MeshStandardMaterial({map:dt(col,true),normalMap:dt(nm,false),roughness:.88});
+  bm.onBeforeCompile=q=>{q.uniforms.px=mU.px;q.uniforms.pa=mU.pa;q.vertexShader='varying vec3 vW;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=transformed;');
+    q.fragmentShader='varying vec3 vW;uniform float px,pa;\n'+q.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nfloat e=(length(vW.xy-vec2(-9.,3.5))-px)/.16;totalEmissiveRadiance+=vec3(.42,1.,.58)*exp(-e*e)*pa;')};
+  bm.customProgramCacheKey=()=>'pory';
+  pores=new THREE.Group();pores.add(new THREE.Mesh(G,bm));
+  const side=new THREE.MeshStandardMaterial({map:tx(cv,1),color:'#c9a598',roughness:.95}),no=new THREE.MeshBasicMaterial({visible:false}),bx=new THREE.Mesh(new THREE.BoxGeometry(MW,MH,1.1),[side,side,side,side,no,side]);bx.position.z=-.55;pores.add(bx);
+  mU.data.value=dt(D,false,false);
+  const wt=new THREE.Mesh(new THREE.PlaneGeometry(MW,MH),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:mU,
+    vertexShader:'varying vec2 v;varying vec3 p,e;void main(){v=uv;p=position;e=cameraPosition-position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`precision highp float;varying vec2 v;varying vec3 p,e;uniform sampler2D data;uniform float k,t,flow,film,px,pa;
+      float h(vec2 a){a=fract(a*vec2(123.34,456.21));a+=dot(a,a+45.32);return fract(a.x*a.y);}
+      float n(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){vec4 d=texture2D(data,v);float u=d.r*2.6-1.3,H=d.g*8.-4.,r=d.b*.4,z=d.a*.4,a=abs(u);
+        float in1=smoothstep(1.,.92,a)*smoothstep(.004,.022,z);if(in1<.01)discard;
+        float L=${f(YB)}+(H-(${f(YB)}))*k+.018*sin(t*1.7+H*9.),s=L+r*.85*u*u-r*.3,fill=smoothstep(s+.014,s-.014,p.y);
+        float w=n(vec2(u*2.2+H*5.,p.y*2.4-flow*1.6)),w2=n(vec2(u*4.+9.,p.y*6.-flow*2.6));
+        vec3 N=normalize(vec3(u*.95+(w2-.5)*.35,(w-.5)*.5,.75)),E=normalize(e),Lg=normalize(vec3(-.5,.62,.6));
+        float sp=pow(max(dot(N,normalize(Lg+E)),0.),70.),fr=pow(1.-max(dot(N,E),0.),2.);
+        vec3 c=mix(vec3(.24,.66,.93),vec3(.03,.30,.66),smoothstep(0.,.26,z));c+=(w-.5)*.16+fr*vec3(.22,.32,.36);c=mix(c,vec3(1),sp*.9);
+        float line=smoothstep(.035,.0,abs(p.y-s));c=mix(c,vec3(.86,.97,1.),line*.75);
+        float A=fill*(.74+.2*fr);
+        float fl=smoothstep(.62,.95,a)*film*(.35+.65*smoothstep(.4,.65,n(vec2(H*7.+u,p.y*3.))))*step(p.y,H+.2);
+        c=mix(vec3(.36,.70,.92)+pow(w2,6.)*.9,c,fill);A=max(A,fl*.62);
+        float q=(length(p.xy-vec2(-9.,3.5))-px)/.16;c+=vec3(.25,.75,.4)*exp(-q*q)*pa;
+        gl_FragColor=vec4(c,A*in1);}`}));wt.position.z=.012;wt.renderOrder=2;pores.add(wt);
+  // krystalky soli na stěnách, kde voda byla
+  for(let i=0;i<260;i++){const c=chan[i%11],y=Math.min(c.h-.05,c.h-.02-3.2*rnd()**2.2),a=(rnd()<.5?-1:1)*rr(.55,.88);saltP.push({c,y,x:xc(c,y)+a*cr(c,y),z:-Math.sqrt(1-a*a)*cr(c,y)*1.35+.01,s:rr(.02,.055),r:[rnd()*3,rnd()*3,rnd()*3]})}
+  salts=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({map:plainT,color:'#ffffff',roughness:.22,envMapIntensity:1.6}),saltP.length);salts.frustumCulled=false;pores.add(salts);
+  // částice ukazující směr proudění
+  const nP=small?130:200,dg2=new THREE.BufferGeometry();dg2.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(nP*3),3));dg2.setAttribute('o',new THREE.Float32BufferAttribute(new Float32Array(nP),1));
+  mdots=new THREE.Points(dg2,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:mU,vertexShader:'attribute float o;varying float a;uniform float psz;void main(){a=o;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(psz*.17/-m.z,5.,60.);}',
+    fragmentShader:'varying float a;uniform float dir;void main(){vec2 q=(gl_PointCoord-.5)*2.;q.y*=-dir;float y=q.y+.15,w=abs(q.x)*.9;float v=smoothstep(.2,.08,abs(y-.45+w))*step(abs(q.x),.62);if(v*a<.01)discard;gl_FragColor=vec4(1.,1.,1.,v*a*.92);}'}));
+  mdots.userData=Array.from({length:nP},(_,i)=>({c:chan[i%11],y:rr(YB,2),u:rr(-.35,.35),v:rr(.55,1)}));mdots.frustumCulled=false;mdots.renderOrder=3;pores.add(mdots);
+  ms.add(pores);setSalt();moveDots(0)}
+const O3=new THREE.Object3D();
+function setSalt(){if(!salts)return;saltP.forEach((q,i)=>{const d=q.y-lvl(q.c),g=THREE.MathUtils.smoothstep(d,.15,1.3)*THREE.MathUtils.smoothstep(month,.5,6);O3.position.set(q.x,q.y,q.z);O3.rotation.set(...q.r);O3.scale.setScalar(Math.max(1e-4,q.s*g));O3.updateMatrix();salts.setMatrixAt(i,O3.matrix)});salts.instanceMatrix.needsUpdate=true}
+function moveDots(dt){if(!mdots)return;const D=month<.05?1:-1,P=mdots.geometry.attributes.position,A=mdots.geometry.attributes.o;mdots.userData.forEach((q,i)=>{const top=lvl(q.c)-.12,lo=YB;q.y+=D*q.v*dt*.55;if(top-lo<.3){A.setX(i,0);q.y=lo;return}if(q.y>top)q.y=D>0?lo+(q.y-top)%.4:top-rnd()*.1;if(q.y<lo)q.y=D>0?lo:top-rnd()*.2;
+  P.setXYZ(i,xc(q.c,q.y)+q.u*cr(q.c,q.y),q.y,.03);A.setX(i,Math.min(1,(top-q.y)*4,(q.y-lo)*3)*(q.c.r<.1?.8:1))});P.needsUpdate=A.needsUpdate=true}
+const gen=buildPores();let ready=false;function finish(){while(!ready)ready=gen.next().done}
+function idle(){if(ready)return;const t=performance.now();while(!ready&&performance.now()-t<9)ready=gen.next().done;if(ready)R.compile(ms,mcam);else setTimeout(idle,24)}
+
+/* ---------- Ovládání ---------- */
+const ctl=new OrbitControls(cam,R.domElement);Object.assign(ctl,{enableDamping:true,dampingFactor:.08,minDistance:.2,maxDistance:75,maxPolarAngle:Math.PI*.56,rotateSpeed:.7,zoomSpeed:.9});
+const mctl=new OrbitControls(mcam,R.domElement);Object.assign(mctl,{enabled:false,enableDamping:true,dampingFactor:.08,minDistance:2.2,maxDistance:15,minAzimuthAngle:-.8,maxAzimuthAngle:.8,minPolarAngle:1,maxPolarAngle:2,rotateSpeed:.6});
+const views={
+  dum:{t:V(0,3.35,.6),d:V(.42,.24,1),w:14.1,h:16,say:'Otáčejte prstem, dvěma prsty přibližujte. Dům bez izolace nasává vlhkost ze země do zdí.'},
+  pristroj:{t:V(.42,GF+1.12,.3),d:V(.2,.06,1),w:2.15,h:2.6,say:'Visí uprostřed domu v přízemí, 180 cm nad podlahou, zapojený do běžné zásuvky.'},
+  zed:{t:V(X-.75,-.55,CUT-.2),d:V(-.4,.4,1),w:5.2,h:6.7,say:''},
+  pory:{t:V(X-.235,.125,CUT),d:V(-.12,.08,1),w:.12,h:.12,say:''},
+  dosah:{t:V(.3,.6,0),d:V(.5,.42,1),w:31,h:27,say:'Dosah 14 m na všechny strany. Přístroj je ve středu koule, čára ukazuje její poloměr.'}};
+let hold=0,loopOn=false,view='dum',cutOn=true,month=0,playing=false,flow=0,dirty=true,tween=null,reachA=0,last=0,pulse=0;
+function pose(k){const v=views[k],a=cam.aspect,th=Math.tan(cam.fov*Math.PI/360),D=Math.max(v.w/(2*th*a),v.h/(2*th));return{t:v.t.clone(),p:v.t.clone().addScaledVector(v.d.clone().normalize(),D)}}
+let micro=false,mt=null;
+function mpose(){const th=Math.tan(mcam.fov*Math.PI/360),D=Math.max(4.1/(2*th*mcam.aspect),5.3/(2*th));return V(.2,.12,1).normalize().multiplyScalar(D).add(V(.15,.3,0))}
+/* průlet mezi domem a cihlou: snímek se zvětší a rozplyne, pod ním už jede druhá scéna */
+function swap(into,now){if(into)finish();if(into===micro)return;const quick=now||calm;
+  if(!quick){paint();const c=$('snap');c.width=R.domElement.width;c.height=R.domElement.height;c.getContext('2d').drawImage(R.domElement,0,0);c.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:`scale(${into?3:.3})`}],{duration:into?1100:800,easing:'ease-in-out'})}
+  micro=into;ctl.enabled=!into;mctl.enabled=into;
+  if(into){const p=mpose();mctl.target.set(.15,.3,0);mt=quick?null:{a:p.clone().multiplyScalar(2.1),e:p,s:performance.now()};mcam.position.copy(quick?p:mt.a)}
+  else{const e=pose('pory');cam.position.copy(e.p);ctl.target.copy(e.t)}dirty=true}
+function go(k,now){if(k!=='pory')swap(false,now);else if(micro){view=k;const p=mpose();mctl.target.set(.15,.3,0);if(now||calm)mcam.position.copy(p);else mt={a:mcam.position.clone(),e:p,s:performance.now()};text();return}
+  view=k;const e=pose(k);document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===k));
+  if(k!=='dum'&&k!=='dosah')setCut(true,now);if(now||calm){cam.position.copy(e.p);ctl.target.copy(e.t);tween=null;if(k==='pory')swap(true,true)}else tween={then:k==='pory',a:{t:ctl.target.clone(),p:cam.position.clone()},e,s:performance.now()};text();dirty=true}
+const PL=17.2;let cutT=0,cutV=0;
+function setCut(on,now){cutOn=on;cutT=on?0:1;if(now||calm){cutV=cutT;applyCut()}$('cut').textContent=on?'Celý dům':'Řez domem';$('cut').setAttribute('aria-pressed',!on);text();dirty=true}
+function applyCut(){cutPlane.constant=CUT-.002+(PL-CUT)*cutV;F.g.visible=cutV>.001;R.shadowMap.needsUpdate=true}
+const cz=n=>n.toFixed(1).replace('.',',').replace(',0','');
+function moist(m){return 4+11*(Math.exp(-m/6)-Math.exp(-2))/(1-Math.exp(-2))}
+function setMonth(m){month=Math.min(12,Math.max(0,m));const w=moist(month),k=(w-4)/11;U.uWet.value=.1+.9*Math.pow(k,.6);U.uFront.value=-2.3+4.15*k;U.uSalt.value=THREE.MathUtils.smoothstep(month,.6,5);
+  mU.k.value=k;mU.film.value=THREE.MathUtils.smoothstep(month,.2,3);setSalt();DU.top.value=U.uFront.value+.1;DU.amt.value=.12+.88*k;$('pct').textContent=(month===0||month===12?w.toFixed(0):cz(w))+' %';$('month').value=month;$('month').setAttribute('aria-valuetext',`${Math.round(month)}. měsíc, vlhkost ${cz(w)} %`);
+  $('mon').textContent=month<.05?'Před zapnutím':month>11.95?'Po 12 měsících':`${Math.max(1,Math.round(month))}. měsíc`;text();dirty=true}
+function text(){$('done').classList.toggle('on',month>11.95);const on=month>.05,s=$('say');let t=views[view].say;
+  if(view==='zed')t=on?(month>11.5?'Zdivo je sušší. Solná mapa na omítce zůstává jako stopa, omítka se opravuje zvlášť.':'Přístroj běží. Pulzy mají podle výrobce obrátit pohyb vlhkosti směrem dolů, zpět do země.'):'Cihly a malta sají vodu drobnými póry jako houba. Vlhkost stoupá i přes metr nad terén.';
+  else if(view==='pory')t=on?(month>11.5?'V pórech je hlavně vzduch. Na stěnách zůstává tenký film vody a krystalky soli.':'Pulzy mají podle výrobce obrátit pohyb vody v pórech dolů. Na její místo se vrací vzduch.'):'Uvnitř cihly je síť jemných pórů. Voda přilne k jejich stěnám a sama stoupá. Čím užší pór, tím výš.';
+  else if(view==='dum'&&on)t=month>11.5?'Rok po instalaci. Sušší jsou zdi ve sklepě i v přízemí.':'Zelené vlny ukazují pulzy přístroje, kapky v řezu zdi směr vlhkosti.';
+  if(!cutOn&&view==='dum')t='Tak vypadá dům zvenku. Tlačítkem Řez domem se podíváte dovnitř.';if(s.textContent!==t)s.textContent=t}
+const ic={p:'<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',s:'<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>'};
+function play(on){playing=on;$('play').innerHTML=on?ic.s:ic.p;$('play').setAttribute('aria-label',on?'Zastavit':'Spustit vysychání')}
+$('play').onclick=()=>{if(!playing){hold=0;if(month>=12)setMonth(0)}play(!playing)};
+$('loop').onclick=()=>{loopOn=!loopOn;$('loop').setAttribute('aria-pressed',loopOn);if(loopOn&&!playing){hold=0;if(month>=12)setMonth(0);play(true)}else if(!loopOn&&playing&&month>=12)play(false)};
+const restart=()=>{setMonth(0);hold=playing?(view==='pory'?3.4:1.8):0}; // po přepnutí pohledu vždy od začátku
+$('month').oninput=e=>{play(false);setMonth(+e.target.value)};
+$('views').onclick=e=>{const b=e.target.closest('button');if(b){go(b.dataset.v);restart()}};
+$('cut').onclick=()=>{const n=!cutOn;if(!n&&view!=='dosah')go('dum');setCut(n);restart()};
+ctl.addEventListener('start',()=>{if(!tween?.then)tween=null});mctl.addEventListener('start',()=>{mt=null});mctl.addEventListener('change',()=>dirty=true);
+$('how').onclick=()=>$('book').showModal();$('close').onclick=()=>$('book').close();$('book').onclick=e=>{if(e.target===$('book'))$('book').close()};
+
+/* světlý / tmavý režim, výchozí je bílý */
+function setMode(m,save){document.body.dataset.mode=m;const L=m==='light';sph.material.uniforms.c.value.set(L?'#0f8f4d':'#9effc7');sph.material.uniforms.c.value.convertLinearToSRGB();lineM.color.set(L?'#118a4c':'#c9ffdc');orM.color.set(L?'#f07a1c':'#ffb066');planM.color.set(L?'#6f9480':'#dfeadd');planM.opacity=L?.5:.34;dirty=true;if(save)try{localStorage.setItem('goorn3d-mode',m)}catch{}}
+$('mode').onclick=()=>setMode(document.body.dataset.mode==='light'?'dark':'light',true);
+
+/* štítky */
+const tv=V();function tag(el,p,html,on,c=cam){tv.copy(p).project(c);const w=stage.clientWidth,h=stage.clientHeight,x=(tv.x*.5+.5)*w,y=(-tv.y*.5+.5)*h;on=on&&tv.z<1&&x>0&&x<w&&y>90&&y<h;el.classList.toggle('on',on);if(!on)return;
+  if(el.textContent!==html)el.textContent=html;const hw=el.offsetWidth/2+6;el.style.transform=`translate(${Math.round(Math.min(w-hw,Math.max(hw,x))-hw+6)}px,${Math.round(y-el.offsetHeight-18)}px)`}
+function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;R.setPixelRatio(Math.min(devicePixelRatio||1,dpr));R.setSize(w,h,false);cam.aspect=mcam.aspect=w/h;cam.updateProjectionMatrix();mcam.updateProjectionMatrix();mU.psz.value=h*R.getPixelRatio()/(2*Math.tan(mcam.fov*Math.PI/360));DU.px.value=h*R.getPixelRatio()/(2*Math.tan(cam.fov*Math.PI/360));dirty=true}
+let dpr=small?1.75:2;
+
+function step(now,dt){
+  if(playing){if(hold>0){hold-=dt;if(hold<=0&&month>=12){setMonth(0);hold=1.4}}
+    else{const n=month+dt*.8;setMonth(n);if(n>=12){if(loopOn)hold=5;else play(false)}}}
+  if(tween){const k=Math.min(1,(now-tween.s)/1500),e=k<.5?4*k**3:1-((-2*k+2)**3)/2;cam.position.lerpVectors(tween.a.p,tween.e.p,e);ctl.target.lerpVectors(tween.a.t,tween.e.t,e);if(k===1){const th=tween.then;tween=null;if(th)swap(true)}}
+  if(mt){const k=Math.min(1,(now-mt.s)/1600),e=1-(1-k)**3;mcam.position.lerpVectors(mt.a,mt.e,e);if(k===1)mt=null}
+  if(Math.abs(cutV-cutT)>.0005){cutV+=Math.sign(cutT-cutV)*Math.min(Math.abs(cutT-cutV),dt*.8);applyCut()}
+  const rt=view==='dosah'?1:0;reachA+=(rt-reachA)*Math.min(1,dt*3.5);if(Math.abs(rt-reachA)<.004)reachA=rt;
+  if(!calm){flow+=dt*(month<.05?.42:-.42);pulse=(pulse+dt*(view==='pristroj'||view==='zed'?1.5:view==='pory'?2.6:3.4))%(REACH*1.12)}
+  if(micro&&!calm){mU.t.value+=dt;mU.flow.value+=dt*(month<.05?.5:-.5);moveDots(dt)}
+  paint()}
+function paintMicro(){$('tDev').classList.remove('foto');const on=month>.05,end=month>11.5,w=pulse/REACH*17;mU.dir.value=on?-1:1;mU.px.value=on&&!calm?w:-99;mU.pa.value=on?.5:0;mctl.update();R.render(ms,mcam);
+  const n=chan[5],b=chan[6],P=(c,y)=>V(xc(c,y),y,.02),st=!mt;tag($('tDev'),end?P(n,n.h-.12):P(n,n.h+.05),end?'Krystalky soli':'Užší pór, voda výš',st&&(!on||end),mcam);
+  const y=on?Math.max(-1.7,lvl(b)):b.h;tag($('tWall'),P(b,end?-1.2:y),end?'Vzduch':on?'Voda klesá':'Voda stoupá',st,mcam);$('tReach').classList.remove('on')}
+function paint(){if(micro)return paintMicro();
+  DU.flow.value=flow;DU.vis.value=cutV<.02?1:0;const on=month>.05;DU.dir.value=on?0:1;U.uPulse.value=on&&!calm?pulse:-9;U.uPulseA.value=on?Math.max(0,1-pulse/REACH)*.8+.12:0;if(pulse>REACH)U.uPulseA.value=0;
+  U.uReach.value=reachA;reach.visible=reachA>.01;sph.material.uniforms.a.value=reachA;lineM.opacity=reachA;orM.opacity=view==='pristroj'?1:Math.max(reachA,.0);dim.visible=view==='pristroj';
+  ctl.update();const mq=setMark();R.render(scene,cam);
+  $('tDev').classList.toggle('foto',view==='dum');const st=!tween&&cam.position.z>CUT+.3;tag($('tDev'),view==='pristroj'?V(DEV.x-.4,GF+.95,z0+.03):V(DEV.x,DEV.y+mq,DEV.z),view==='pristroj'?'180 cm':'Přístroj GOORN',st&&cutV<.02&&(view==='dum'||view==='pristroj'));
+  tag($('tWall'),V(X-.22,Math.min(view==='zed'?.75:9,Math.max(-1.2,U.uFront.value+.1)),CUT),month>11.95?'Vlhkost 4 %':on?'Vlhkost klesá':'Vlhkost stoupá',st&&cutV<.02&&(view==='dum'||view==='zed'));
+  tag($('tReach'),V(DEV.x+REACH*.62,DEV.y,DEV.z),'14 m',!tween&&view==='dosah')}
+let slow=0;
+function loop(now){const dt=Math.min(.06,(now-last)/1000||.016),raw=now-last;last=now;if(raw>45&&raw<400&&++slow>50&&dpr>1.05){dpr=Math.max(1,dpr-.35);slow=0;size()}
+  if(!document.hidden&&(!calm||dirty||tween||mt||playing||Math.abs(cutV-cutT)>.0005||reachA%1)){dirty=calm&&tween!==null;step(now,dt)}else if(calm&&(micro?mctl:ctl).update())paint();requestAnimationFrame(loop)}
+ctl.addEventListener('change',()=>dirty=true);
+
+{let m='light';try{m=localStorage.getItem('goorn3d-mode')||m}catch{}setMode(m)}
+play(false);size();applyCut();setMonth(0);go('dum',true);paint();$('load').remove();setTimeout(idle,1200);
+let first=true;const ro=new ResizeObserver(()=>{size();if(!tween&&first)go(view,true)});ro.observe(stage);ctl.addEventListener('start',()=>first=false);
+/* Ovládání zvenku, např. z firemního webu: goorn3d.view('zed'), goorn3d.month(6), goorn3d.cut(false) */
+window.goorn3d={mode:setMode,view:go,month:setMonth,cut:setCut,_paint(p,fl){pulse=p??pulse;flow=fl??flow;reachA=view==='dosah'?1:0;if(fl!=null){mU.flow.value=fl;moveDots(.5)}paint()},_info:R.info};
+if(!window.__still)requestAnimationFrame(loop);
+</script>
+</body>
+</html>
